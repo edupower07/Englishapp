@@ -31,6 +31,9 @@ main{ width:100%; max-width:1320px; margin:0 auto; padding:12px 16px 26px; }
 .app-card-emoji{ font-size:2.2rem; line-height:1; display:flex; align-items:center; justify-content:center; }
 
 .g-screen{ display:flex; flex-direction:column; align-items:center; gap:4px; }
+/* align-items:center の 中だと モード選択の グリッドが 中身の はばに なり、auto-fit が 3列の まま
+   せまい 画面(タブレットの たて・電子黒板モード)で 横に はみ出すので、はばを 親に あわせる */
+.g-screen > .app-mode-select{ width:100%; box-sizing:border-box; }
 .g-title{ text-align:center; font-size:clamp(1.1rem,2.6vw,1.4rem); font-weight:800; margin:8px 0 2px; }
 .g-sub{ text-align:center; color:var(--sub); font-weight:700; font-size:.85rem; margin:0 0 10px; line-height:1.7; }
 .g-hint{ text-align:center; color:var(--sub); font-weight:700; font-size:.76rem; margin-top:10px; line-height:1.7; }
@@ -209,7 +212,7 @@ footer.g-foot{ text-align:center; padding:16px; color:#b2bec3; font-size:.72rem;
         <div class="g-detail-roma" id="d-roma"></div>
         <p class="g-detail-note" id="d-note"></p>
         <div class="app-btn-row" style="margin-top:14px">
-          <button type="button" class="app-big-btn blue" id="btn-d-speak">🔊 あいさつを きく</button>
+          <button type="button" class="app-big-btn blue" id="btn-d-speak" data-say>🔊 あいさつを きく</button>
         </div>
       </div>
     </div>
@@ -227,8 +230,10 @@ footer.g-foot{ text-align:center; padding:16px; color:#b2bec3; font-size:.72rem;
       <p class="g-mission-text">となりの 人と<br><b id="m-country">〇〇</b>の くにの あいさつで<br>あいさつ してみよう</p>
       <div class="g-mission-hint">(れい)<span id="m-greet">-</span> <span class="roma" id="m-roma"></span></div>
       <div class="app-btn-row">
-        <button type="button" class="app-big-btn blue sm" id="btn-m-speak">🔊 おてほんを きく(にんいだよ)</button>
+        <button type="button" class="app-big-btn blue sm" id="btn-m-speak" data-say>🔊 おてほんを きく(にんいだよ)</button>
       </div>
+      <!-- じぶんの声を ろくおんして おてほん(🔊)と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-mission"></div>
     </div>
     <div class="app-btn-row" style="margin-top:18px">
       <button type="button" class="app-big-btn green" id="btn-m-done">✅ できた!</button>
@@ -251,8 +256,8 @@ footer.g-foot{ text-align:center; padding:16px; color:#b2bec3; font-size:.72rem;
       </button>
       <button type="button" class="app-mode-card purple" id="qn-8">
         <span class="app-mode-icon">🎯</span>
-        <span class="app-mode-title">8もん</span>
-        <span class="app-mode-sub">8か国 ぜんぶに ちょうせん</span>
+        <span class="app-mode-title" id="qn-all-title">8もん</span>
+        <span class="app-mode-sub" id="qn-all-sub">8か国 ぜんぶに ちょうせん</span>
       </button>
     </div>
     <div class="app-btn-row" style="margin-top:16px">
@@ -269,7 +274,7 @@ footer.g-foot{ text-align:center; padding:16px; color:#b2bec3; font-size:.72rem;
 
     <div id="quiz-live">
       <div class="g-quiz-card">
-        <button type="button" class="g-quiz-listen" id="btn-q-speak">
+        <button type="button" class="g-quiz-listen" id="btn-q-speak" data-say>
           <span class="g-quiz-listen-ico">🔊</span>
           <span class="g-quiz-listen-txt">タップして きいてみよう</span>
         </button>
@@ -316,25 +321,46 @@ function pick(a){ if(window.AppUI && AppUI.pick) return AppUI.pick(a); return a[
 function centerOf(el){ var r = el.getBoundingClientRect(); return { x:r.left + r.width/2, y:r.top + r.height/2 }; }
 
 /* ============================================================
-   1. データ(教師向け: ここを書きかえると 国やあいさつを変更できます)
+   1. データ(教師向け: 国と あいさつは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます)
    lang: Web Speech API の言語コード(ブラウザ非対応の言語は ちかい音になります)
+   jpName は 国名の 表記(語彙の 訳ではない)。roma は そのままでは 読めない 文字の 国だけ 画面に 出す
    ============================================================ */
-var COUNTRIES = [
-  { jpName:"にほん",       en:"Japan",   flag:"🇯🇵", img:"Japan.jpg",   greet:"こんにちは",       roma:"Konnichiwa", speakText:"こんにちは",       lang:"ja-JP", greetImg:"Konnichiwa.jpg", note:"にほんの あいさつだよ" },
-  { jpName:"アメリカ",     en:"America", flag:"🇺🇸", img:"America.jpg", greet:"Hello!",           roma:"Hello",       speakText:"Hello!",           lang:"en-US", greetImg:"Hello.jpg",      note:"えいごの あいさつ。せかいじゅうで つかわれているよ" },
-  { jpName:"ちゅうごく",   en:"China",   flag:"🇨🇳", img:"China.jpg",   greet:"你好",             roma:"Ni hao",      speakText:"你好",             lang:"zh-CN", greetImg:"Nihao.jpg",      note:"ちゅうごくごの あいさつだよ" },
-  { jpName:"かんこく",     en:"Korea",   flag:"🇰🇷", img:"Korea.jpg",   greet:"안녕하세요",       roma:"Annyeonghaseyo", speakText:"안녕하세요",     lang:"ko-KR", greetImg:null,             note:"かんこくごの あいさつだよ" },
-  { jpName:"インド",       en:"India",   flag:"🇮🇳", img:"India.jpg",   greet:"नमस्ते",            roma:"Namaste",     speakText:"Namaste",         lang:"hi-IN", greetImg:"Namaste.jpg",    note:"ヒンディーごの あいさつ。てを あわせて 言うよ" },
-  { jpName:"ケニア",       en:"Kenya",   flag:"🇰🇪", img:"Kenya.jpg",   greet:"Jambo!",           roma:"Jambo",       speakText:"Jambo!",           lang:"en-US", greetImg:null,             note:"スワヒリごの あいさつだよ" },
-  { jpName:"フィンランド", en:"Finland", flag:"🇫🇮", img:"Finland.jpg", greet:"Hei!",             roma:"Hei",         speakText:"Hei!",             lang:"fi-FI", greetImg:null,             note:"フィンランドごの あいさつだよ" },
-  { jpName:"フランス",     en:"France",  flag:"🇫🇷", img:"France.jpg",  greet:"Bonjour!",         roma:"Bonjour",     speakText:"Bonjour!",         lang:"fr-FR", greetImg:"Bonjour.jpg",    note:"フランスごの あいさつだよ" }
-];
+var CFG = AppUI.config({
+  id: 'g3_u1_greetings',
+  title: 'せかいのあいさつ図鑑',
+  lists: {
+    countries: {
+      label: '国と あいさつ', min: 4, max: 12,
+      fields: { jpName:'国名(ひらがな・カタカナ)', greet:'あいさつ(画面の 文字)', speakText:'読み上げる ことば(空なら あいさつと 同じ)',
+                lang:'読み上げの 言語(fr-FR など。空なら 英語)', roma:'ローマ字(読めない 文字の ときだけ)', note:'ひとこと メモ' },
+      /* 先生が 足した 国で 空の 項目を おぎなう */
+      derive: function(it){
+        var g = it.greet || 'Hello!';
+        return { jpName: it.en, greet: g, speakText: g, lang: 'en-US', roma: '', note: '' };
+      },
+      items: [
+  { en:"Japan",   emoji:"🇯🇵", img:"Japan.jpg",   jpName:"にほん",       greet:"こんにちは",  speakText:"こんにちは",  lang:"ja-JP", roma:"",               greetImg:"Konnichiwa.jpg", note:"にほんの あいさつだよ" },
+  { en:"America", emoji:"🇺🇸", img:"America.jpg", jpName:"アメリカ",     greet:"Hello!",      speakText:"Hello!",      lang:"en-US", roma:"",               greetImg:"Hello.jpg",      note:"えいごの あいさつ。せかいじゅうで つかわれているよ" },
+  { en:"China",   emoji:"🇨🇳", img:"China.jpg",   jpName:"ちゅうごく",   greet:"你好",        speakText:"你好",        lang:"zh-CN", roma:"Ni hao",         greetImg:"Nihao.jpg",      note:"ちゅうごくごの あいさつだよ" },
+  { en:"Korea",   emoji:"🇰🇷", img:"Korea.jpg",   jpName:"かんこく",     greet:"안녕하세요",  speakText:"안녕하세요",  lang:"ko-KR", roma:"Annyeonghaseyo", greetImg:null,             note:"かんこくごの あいさつだよ" },
+  { en:"India",   emoji:"🇮🇳", img:"India.jpg",   jpName:"インド",       greet:"नमस्ते",       speakText:"Namaste",     lang:"hi-IN", roma:"Namaste",        greetImg:"Namaste.jpg",    note:"ヒンディーごの あいさつ。てを あわせて 言うよ" },
+  { en:"Kenya",   emoji:"🇰🇪", img:"Kenya.jpg",   jpName:"ケニア",       greet:"Jambo!",      speakText:"Jambo!",      lang:"en-US", roma:"",               greetImg:null,             note:"スワヒリごの あいさつだよ" },
+  { en:"Finland", emoji:"🇫🇮", img:"Finland.jpg", jpName:"フィンランド", greet:"Hei!",        speakText:"Hei!",        lang:"fi-FI", roma:"",               greetImg:null,             note:"フィンランドごの あいさつだよ" },
+  { en:"France",  emoji:"🇫🇷", img:"France.jpg",  jpName:"フランス",     greet:"Bonjour!",    speakText:"Bonjour!",    lang:"fr-FR", roma:"",               greetImg:"Bonjour.jpg",    note:"フランスごの あいさつだよ" }
+      ]
+    }
+  }
+});
+var COUNTRIES = CFG.list('countries').map(function(c){
+  c.flag = c.emoji;
+  if(!c.speakText) c.speakText = c.greet;
+  return c;
+});
 var byEn = {};
 COUNTRIES.forEach(function(c){ byEn[c.en] = c; });
 /* あいさつ語じたいへの日本語訳・よみがなは併記しない方針のため、
-   roma(ローマ字表記)は「そのままでは読めない文字」の国だけ画面に出す */
-var ROMA_SHOW = { China:1, Korea:1, India:1 };
-function romaFor(c){ return (c && ROMA_SHOW[c.en]) ? c.roma : null; }
+   roma(ローマ字表記)は「そのままでは読めない文字」の国だけ データに 入れて 画面に出す */
+function romaFor(c){ return (c && c.roma) ? c.roma : null; }
 
 /* ============================================================
    2. スタンプ(あいさつコレクション)
@@ -370,7 +396,7 @@ function celebrateIfComplete(result, extraSub){
   if(!result.completedNow) return;
   celebrate({
     title: '🏆 コンプリート!',
-    sub: (extraSub ? extraSub + ' ' : '') + '8か国 ぜんぶの あいさつを あつめたよ!',
+    sub: (extraSub ? extraSub + ' ' : '') + COUNTRIES.length + 'か国 ぜんぶの あいさつを あつめたよ!',
     icon: '🏆'
   });
 }
@@ -415,6 +441,7 @@ function renderFlags(){
     tile.type = 'button';
     tile.className = 'g-flag-tile' + (stamps[c.en] ? ' got' : '');
     tile.setAttribute('aria-label', c.jpName + ' の あいさつを きく');
+    tile.setAttribute('data-say', '');   /* おすと あいさつを 読む 操作子 */
 
     var imgWrap = document.createElement('span');
     imgWrap.className = 'g-flag-imgwrap';
@@ -478,6 +505,8 @@ $('btn-back-zukan').addEventListener('click', function(){ sfx('tap'); renderFlag
    6. ミッション
    ============================================================ */
 var missionCountry = null;
+/* じぶんの声を ろくおん → さいせい。おてほんは 国ごとに 言語が ちがうので 上の 🔊 ボタンで きく */
+var missionRec = AppUI.recorder('#rec-mission', { labels:{ play:'▶ じぶんの こえ' } });
 function drawMission(){
   var pool = COUNTRIES;
   if(missionCountry && COUNTRIES.length > 1){ pool = COUNTRIES.filter(function(c){ return c.en !== missionCountry.en; }); }
@@ -487,6 +516,7 @@ function drawMission(){
   $('m-greet').textContent = missionCountry.greet;
   var mrd = romaFor(missionCountry);
   $('m-roma').textContent = mrd ? ('(' + mrd + ')') : '';
+  missionRec.clear();
   show('scr-mission');
 }
 $('btn-m-speak').addEventListener('click', function(){ if(missionCountry) say(missionCountry.speakText, missionCountry.lang); });
@@ -566,7 +596,7 @@ function answerQuiz(tile, c, q){
     stars(centerOf(tile).x, centerOf(tile).y);
     $('q-score').textContent = quiz.score;
     var qrd = romaFor(q);
-    $('q-msg').textContent = '⭕ せいかい! ' + q.ja + 'の「' + q.greet + '」だったね' + (qrd ? ' (' + qrd + ')' : '');
+    $('q-msg').textContent = '⭕ せいかい! ' + q.jpName + 'の「' + q.greet + '」だったね' + (qrd ? ' (' + qrd + ')' : '');
     $('q-msg').className = 'g-quiz-msg ok';
     setTimeout(function(){
       quiz.idx++;
@@ -592,7 +622,7 @@ function finishQuiz(){
   celebrate({ title: title, sub: quiz.total + 'もんちゅう ' + quiz.score + 'もん せいかい だったよ', icon: pct >= 1 ? '🏆' : '🎉' });
 }
 $('qn-5').addEventListener('click', function(){ sfx('tap'); startQuiz(5); });
-$('qn-8').addEventListener('click', function(){ sfx('tap'); startQuiz(8); });
+$('qn-8').addEventListener('click', function(){ sfx('tap'); startQuiz(COUNTRIES.length); });
 $('btn-back-mode-q').addEventListener('click', function(){ sfx('tap'); show('scr-mode'); });
 $('btn-q-retry').addEventListener('click', function(){ sfx('tap'); startQuiz(quiz.total || 5); });
 $('btn-q-mode').addEventListener('click', function(){ sfx('tap'); show('scr-mode'); });
@@ -614,38 +644,41 @@ $('stampbar-wrap').addEventListener('keydown', function(e){
 /* ============================================================
    9. 使い方モーダル
    ============================================================ */
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  AppUI.help(
-    '<p>せかいには いろいろな <b>あいさつのことば</b>が あります。きいて、まねして、じっさいに 言ってみよう。' +
-    'アプリは <b>あいさつを 言いません</b>。🔊を おしたときだけ おてほんが きこえるよ。</p>' +
-    '<h4 style="margin:14px 0 4px;font-size:1rem">📖 あいさつ図鑑</h4>' +
-    '<ul>' +
-    '<li>国旗タイルを タップすると、その国の あいさつが きこえるよ</li>' +
-    '<li>きいた国には 🎫スタンプが たまるよ。8か国 ぜんぶ あつめると はなびが 出るよ!</li>' +
-    '</ul>' +
-    '<h4 style="margin:14px 0 4px;font-size:1rem">🎯 あいさつミッション</h4>' +
-    '<ul>' +
-    '<li>ひいたカードの国のあいさつで、となりの人と じっさいに あいさつしてみよう</li>' +
-    '<li>🔊は おてほんが ききたいときだけ おしてね</li>' +
-    '<li>できたら「✅ できた!」を おすと スタンプが もらえるよ</li>' +
-    '</ul>' +
-    '<h4 style="margin:14px 0 4px;font-size:1rem">❓ あいさつクイズ</h4>' +
-    '<ul>' +
-    '<li>もんすう(5もん/8もん)を えらんで スタート</li>' +
-    '<li>🔊を おして あいさつを きき、どこの国か 国旗タイルから えらぼう</li>' +
-    '<li>まちがえても だいじょうぶ、のこりの タイルから もう一度 ちょうせんしよう</li>' +
-    '</ul>' +
-    '<p style="margin-top:12px;background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 14px;font-size:.85rem">' +
-    '💡 <b>せんせいへ</b>: あつめた スタンプは この端末の localStorage だけに保存され、外部へは送信しません。' +
-    'ミッションの あとは、じっさいに 友だちや 先生と あいさつを かわす時間を つくると、ことばが 生きて はたらきます。</p>',
-    { title: 'せかいのあいさつ図鑑の あそびかた' }
-  );
-});
+AppUI.setupHelp(
+  '<p>せかいには いろいろな <b>あいさつのことば</b>が あります。きいて、まねして、じっさいに 言ってみよう。' +
+  'アプリは <b>あいさつを 言いません</b>。🔊を おしたときだけ おてほんが きこえるよ。</p>' +
+  '<h4 style="margin:14px 0 4px;font-size:1rem">📖 あいさつ図鑑</h4>' +
+  '<ul>' +
+  '<li>国旗タイルを タップすると、その国の あいさつが きこえるよ</li>' +
+  '<li>きいた国には 🎫スタンプが たまるよ。' + COUNTRIES.length + 'か国 ぜんぶ あつめると はなびが 出るよ!</li>' +
+  '</ul>' +
+  '<h4 style="margin:14px 0 4px;font-size:1rem">🎯 あいさつミッション</h4>' +
+  '<ul>' +
+  '<li>ひいたカードの国のあいさつで、となりの人と じっさいに あいさつしてみよう</li>' +
+  '<li>🔊は おてほんが ききたいときだけ おしてね</li>' +
+  '<li>🎙 ろくおん で じぶんの こえを きいて、おてほんと くらべられるよ(マイクが ある ときだけ)</li>' +
+  '<li>できたら「✅ できた!」を おすと スタンプが もらえるよ</li>' +
+  '</ul>' +
+  '<h4 style="margin:14px 0 4px;font-size:1rem">❓ あいさつクイズ</h4>' +
+  '<ul>' +
+  '<li>もんすう(5もん/' + COUNTRIES.length + 'もん)を えらんで スタート</li>' +
+  '<li>🔊を おして あいさつを きき、どこの国か 国旗タイルから えらぼう</li>' +
+  '<li>まちがえても だいじょうぶ、のこりの タイルから もう一度 ちょうせんしよう</li>' +
+  '</ul>' +
+  '<p style="margin-top:12px;background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 14px;font-size:.85rem">' +
+  '💡 <b>せんせいへ</b>: あつめた スタンプは この端末の localStorage だけに保存され、外部へは送信しません。' +
+  'ろくおんは 端末の 中だけで、どこにも 送りません。' +
+  'ミッションの あとは、じっさいに 友だちや 先生と あいさつを かわす時間を つくると、ことばが 生きて はたらきます。<br>' +
+  'フッタの「⚙️ 先生用」で 国と あいさつを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</p>',
+  { button: '#btn-help', title: 'せかいのあいさつ図鑑の あそびかた' }
+);
 
 /* ============================================================
    10. 初期化(自動読み上げは一切しない)
    ============================================================ */
+$('qn-all-title').textContent = COUNTRIES.length + 'もん';
+$('qn-all-sub').textContent = COUNTRIES.length + 'か国 ぜんぶに ちょうせん';
+AppUI.boardMode();
 renderStampBar();
 show('scr-mode');
 })();

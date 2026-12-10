@@ -229,8 +229,10 @@ footer{ text-align:center; padding:20px; color:var(--app-gray); font-size:.75rem
         <span class="app-chip pink">こたえ(ひみつ)</span>
         <div id="preview-answer-box"></div>
       </div>
-      <button type="button" class="q-say-btn" id="btn-say-whatsthis"><span>🔊</span><span>What's this?</span></button>
+      <button type="button" class="q-say-btn" id="btn-say-whatsthis" data-say><span>🔊</span><span>What's this?</span></button>
       <div class="q-preview-hints" id="preview-hints"></div>
+      <!-- 出題の れんしゅう: じぶんの声を ろくおんして おてほん(🔊)と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-preview"></div>
     </div>
 
     <div class="app-btn-row" style="margin-top:18px">
@@ -260,7 +262,7 @@ footer{ text-align:center; padding:20px; color:var(--app-gray); font-size:.75rem
     </div>
 
     <div class="q-play-card">
-      <button type="button" class="q-play-title" id="btn-say-title">🔊 What's this?</button>
+      <button type="button" class="q-play-title" id="btn-say-title" data-say>🔊 What's this?</button>
       <div class="q-hint-slots" id="hint-slots"></div>
       <div class="q-reveal" id="contest-reveal"></div>
     </div>
@@ -335,6 +337,8 @@ function cardImgBox(w, sizeClass){
 /* ============================================================
    1. データ(先生向け:ここに単語とヒントを追加できます)
    hints: この単語をつくるときに えらべるヒントの候補(3〜4個)
+   ※ ことばごとに ヒントの リストを もち、ほぞんした なぞなぞが「ことば+ヒントの 番号」で
+     ここを さすため、先生用せってい(URL)の 対象には していません。
    ============================================================ */
 var WORD_BANK = [
   { word:"cat", img:"cat.jpg",      emoji:"🐱", hints:["It's an animal.(どうぶつだよ)","It's small.(ちいさいよ)","It says 'meow.'(ニャーとなくよ)","It starts with C.(Cではじまるよ)"] },
@@ -442,7 +446,7 @@ function renderHintPicker(){
     var dim = (!on && full) ? " full" : "";
     return '<div class="q-hint-opt' + (on ? " on" : "") + dim + '" data-i="' + i + '" tabindex="0">' +
       '<span class="q-hint-num">' + (on ? (pos + 1) : "") + '</span>' +
-      '<button type="button" class="q-hint-say" data-i="' + i + '" aria-label="きく">🔊</button>' +
+      '<button type="button" class="q-hint-say" data-i="' + i + '" data-say aria-label="きく">🔊</button>' +
       '<span class="q-hint-text">' + esc(hintEn(h)) + '</span>' +
     '</div>';
   }).join("");
@@ -515,8 +519,17 @@ $("btn-hints-back").addEventListener("click", function(){ sfx("tap"); buildWordG
 /* ============================================================
    6. つくる ③ プレビュー・ほぞん
    ============================================================ */
+/* じぶんの声を ろくおん → さいせい → おてほん(🔊 What's this? と ヒント3つ)と 聞きくらべ */
+var previewRec = AppUI.recorder('#rec-preview', {
+  model: function(){
+    var w = wOf(making.word);
+    return w ? ["What's this?"].concat(making.hints.map(function(i){ return hintEn(w.hints[i]); })) : '';
+  },
+  labels: { play:'▶ じぶんの こえ', model:'🔊 おてほん' }
+});
 function renderPreview(){
   var w = wOf(making.word);
+  previewRec.clear();
   var box = $("preview-answer-box");
   box.innerHTML = "";
   box.appendChild(cardImgBox(w, "xl"));
@@ -529,7 +542,7 @@ function renderPreview(){
     return '<div class="q-preview-hint">' +
       '<span class="q-order-num">' + (pos + 1) + '</span>' +
       '<span class="q-preview-hint-text">' + esc(hintEn(w.hints[i])) + '</span>' +
-      '<button type="button" class="q-mini-say" data-i="' + i + '">🔊</button>' +
+      '<button type="button" class="q-mini-say" data-i="' + i + '" data-say>🔊</button>' +
     '</div>';
   }).join("");
 }
@@ -744,17 +757,16 @@ var HELP =
   '<p><b>② マイなぞなぞ帳</b>:つくった もんだいの いちらん。🗑で けせるよ(サンプルの2問は のこります)。</p>' +
   '<p><b>③ なぞなぞ大会</b>:たまった もんだいで れんぞく しゅつだい。出題者は 画面を 見せながら「ヒントを出す」ボタンを おして、じぶんの口で ヒントを 読みあげよう。あいてが 口で こたえたら「せいかい!」を おそう。</p>' +
   '<ul><li>🔊 ボタンは、じぶんが 発音を 聞きたいときだけ おす。アプリが かってに しゃべることは ないよ。</li>' +
+  '<li>プレビューの 🎙 ろくおん で、じぶんが 出題する 声を きいて、🔊 おてほんと くらべられるよ(マイクが ある ときだけ)。</li>' +
   '<li>さいごの ヒントほど かんたんに なりすぎないよう、じゅんばんを くふうしよう。</li></ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:.85rem;line-height:1.8">' +
-  '💡 <b>先生へ:</b> ヒントの取捨選択と じゅんばんが 思考の中心です。「なぜ この じゅんばんに したの?」と 問い返すと 学びが深まります。読み上げは すべて 手動なので、出題者が 自分のことばで 伝える 活動として つかえます。</div>';
-$("btn-help").addEventListener("click", function(){
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+  '💡 <b>先生へ:</b> ヒントの取捨選択と じゅんばんが 思考の中心です。「なぜ この じゅんばんに したの?」と 問い返すと 学びが深まります。読み上げは すべて 手動なので、出題者が 自分のことばで 伝える 活動として つかえます。ろくおんは 端末の 中だけで、どこにも 送りません。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
 
 /* ============================================================
    10. 初期化
    ============================================================ */
+AppUI.boardMode();
 show("scr-mode");
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
