@@ -411,8 +411,7 @@ function layoutGrid(){
   var rect = gridEl.getBoundingClientRect();
   /* 電子黒板モード(CSS zoom)では 画面上の 大きさが zoom ばい に なるので、
      その ぶんを もどしてから マスの 大きさ(px)を きめる */
-  var z = gridEl.offsetWidth ? rect.width / gridEl.offsetWidth : 1;
-  if(!(z > 0) || Math.abs(z - 1) < 0.02) z = 1;
+  var z = AppUI.zoomOf(gridEl);
   var w = rect.width / z, h = rect.height / z;
   if(w <= 0 || h <= 0) return;
   var n = gridEl.children.length;
@@ -440,10 +439,7 @@ window.addEventListener('resize', debounce(function(){
   if(curScreen === 'game') layoutGrid();
 }, 150));
 /* ゲームの とちゅうで 電子黒板モード(🖥 大きく)を きりかえたときも ならべなおす */
-try{
-  new MutationObserver(function(){ if(curScreen === 'game') requestAnimationFrame(layoutGrid); })
-    .observe(document.documentElement, { attributes:true, attributeFilter:['data-board'] });
-}catch(e){}
+function onBoardChange(){ if(curScreen === 'game') requestAnimationFrame(layoutGrid); }
 
 /* ============================================================
    6. ゲーム開始 / カード生成
@@ -783,7 +779,7 @@ window.__u9State = function(){
   };
 };
 
-AppUI.boardMode();
+AppUI.boardMode({ onChange: onBoardChange });
 showScreen('setup');
 })();
 </script>

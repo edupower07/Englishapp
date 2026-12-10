@@ -597,9 +597,18 @@
     if (v == null || v === '') return;
     if (Array.isArray(v)) speakQueue(v, opts); else speak(v, opts);
   }
+  /* 読み上げの オプション(rate / lang)を 押した 瞬間に きめる。
+     lang は 'fr-FR' などの 文字列 か、それを かえす 関数(省略で 英語) */
+  function sayOpts(opts) {
+    var o = {}, n = 0;
+    if (opts.rate != null) { o.rate = opts.rate; n++; }
+    var lang = (typeof opts.lang === 'function') ? opts.lang() : opts.lang;
+    if (lang) { o.lang = String(lang); n++; }
+    return n ? o : undefined;
+  }
   /* AppUI.sayButton(text, opts) → <button>
      text: 文字列 / 文字列の配列(つづけて読む) / それを かえす関数
-     opts: { label:'🔊', className:'app-say-btn', aria:'きく 🔊', rate, sfx:'tap' } */
+     opts: { label:'🔊', className:'app-say-btn', aria:'きく 🔊', rate, lang:'en-US', sfx:'tap' } */
   function sayButton(text, opts) {
     opts = opts || {};
     var b = mk('button', opts.className || 'app-say-btn', opts.label || '🔊');
@@ -610,7 +619,7 @@
     b.setAttribute('aria-label', aria);
     b.addEventListener('click', function () {
       if (opts.sfx !== false) { try { sfx[opts.sfx || 'tap'](); } catch (e) {} }
-      sayNow(text, opts.rate != null ? { rate: opts.rate } : undefined);
+      sayNow(text, sayOpts(opts));
     });
     return b;
   }
@@ -631,7 +640,8 @@
       var btn = sayButton(said, {
         className: opts.btnClass || 'app-say-btn',
         aria: opts.aria || 'この文を きく 🔊',
-        rate: opts.rate
+        rate: opts.rate,
+        lang: (ln && typeof ln === 'object' && ln.lang) ? ln.lang : opts.lang
       });
       var tx = mk('span', opts.textClass || 'app-say-text', text);
       if (opts.buttonAfter) { row.appendChild(tx); row.appendChild(btn); }
@@ -651,9 +661,9 @@
          render: function(open){ ... },  // 見せる/かくす を 自分で かく(どちらか)
          target: '#quiz-target',         // または この要素に .app-peek-masked を つけはずし
          maskClass: 'masked',            // target に つけはずしする クラスを アプリの ものに する とき
-         ms: 4000,
+         ms: 4000,                       // 0 なら 自動では とじない(おすたびに 見る/かくす の 切りかえ)
          idleLabel: '👀 見る', openLabel: '👀 見ています…',
-         toggle: false,                  // true なら 見えている間に もう一度 おすと すぐ かくす
+         toggle: false,                  // true なら 見えている間に もう一度 おすと すぐ かくす(ms:0 なら 既定で true)
          enabled: function(){ return !!secret; },
          onOpen, onClose
        }) → { open(), close(), isOpen(), button }
@@ -663,8 +673,11 @@
     var btn = $el(opts.button);
     var target = $el(opts.target);
     var ms = (typeof opts.ms === 'number') ? opts.ms : 4000;
+    /* ms:0(または Infinity)= 自動では とじない 切りかえ。もう一度 おすと かくれる */
+    var auto = ms > 0 && isFinite(ms);
+    var toggle = (opts.toggle != null) ? !!opts.toggle : !auto;
     var idle = opts.idleLabel || '👀 見る';
-    var openLb = opts.openLabel || (opts.toggle ? '🙈 かくす' : '👀 見ています…');
+    var openLb = opts.openLabel || (toggle ? '🙈 かくす' : '👀 見ています…');
     var timer = null, isOpen = false;
     function setLabel(t) { if (btn) btn.textContent = t; }
     var maskClass = opts.maskClass || 'app-peek-masked';
@@ -691,7 +704,7 @@
       setLabel(openLb);
       if (btn) btn.setAttribute('aria-pressed', 'true');
       paint(true);
-      timer = setTimeout(close, ms);
+      if (auto) timer = setTimeout(close, ms);
       if (typeof opts.onOpen === 'function') opts.onOpen();
       return true;
     }
@@ -699,7 +712,7 @@
       btn.addEventListener('click', function () {
         if (typeof opts.enabled === 'function' && !opts.enabled()) return;
         if (opts.sfx !== false) { try { sfx[opts.sfx || 'tap'](); } catch (e) {} }
-        if (isOpen && opts.toggle) close(); else open();
+        if (isOpen && toggle) close(); else open();
       });
     }
     if (opts.initial !== 'none') close();
@@ -807,6 +820,7 @@
      ------------------------------------------------------------
        var rec = AppUI.recorder('#rec-box', {
          model: function(){ return cardLines(); },  // 🔊 お手本(文字列 / 配列 / 関数)
+         lang: 'en-US',                              // お手本の 言語(文字列 / 関数。省略で 英語)
          maxSec: 30
        });
      ・ろくおんは この端末の メモリの中(Blob)だけ。どこへも 送らない。
@@ -856,7 +870,8 @@
     wrap.appendChild(bPlay);
     var bModel = null;
     if (opts.model != null) {
-      bModel = sayButton(opts.model, { className: 'app-big-btn sm blue app-rec-model', label: L.model, aria: 'お手本を きく 🔊' });
+      bModel = sayButton(opts.model, { className: 'app-big-btn sm blue app-rec-model', label: L.model, aria: 'お手本を きく 🔊',
+        rate: opts.rate, lang: opts.lang });
       wrap.appendChild(bModel);
     }
     box.appendChild(wrap);
@@ -1014,8 +1029,10 @@
      ============================================================ */
   var BOARD_KEY = 'appui:board';
   var _board = null;
+  var _boardFns = [];
   function boardMode(opts) {
     opts = opts || {};
+    if (typeof opts.onChange === 'function') _boardFns.push(opts.onChange);
     if (_board) return _board;
     var st = store(BOARD_KEY);
     var on = !!st.get(false);
@@ -1028,10 +1045,18 @@
         btn.textContent = on ? (opts.offLabel || '🖥 もとの大きさ') : (opts.label || '🖥 大きく');
       }
     }
+    /* 切りかえを 知らせる。data-board が かわった あと(= zoom が きいた あと)に よぶので、
+       中で getBoundingClientRect で 測りなおして よい。 */
+    function notify() {
+      _boardFns.slice().forEach(function (fn) { try { fn(on); } catch (e) {} });
+      try { global.dispatchEvent(new CustomEvent('appui:board', { detail: { on: on } })); } catch (e) {}
+    }
     function set(v) {
+      var was = on;
       on = !!v;
       st.set(on);
       apply();
+      if (was !== on) notify();
       return on;
     }
     if (opts.button !== false) {
@@ -1048,9 +1073,52 @@
       on: function () { return on; },
       set: set,
       toggle: function () { return set(!on); },
+      /* あとから 知らせを うける 関数を 足す。かえり値の 関数で とりけし */
+      onChange: function (fn) {
+        if (typeof fn !== 'function') return function () {};
+        _boardFns.push(fn);
+        return function () { var i = _boardFns.indexOf(fn); if (i >= 0) _boardFns.splice(i, 1); };
+      },
       button: btn
     };
     return _board;
+  }
+
+  /* ---- zoom の 補正(黒板モードで px を 測って レイアウトする アプリ用) ----
+     CSS zoom の 下では getBoundingClientRect() は 拡大「後」の 大きさ(画面の 上の px)を かえすが、
+     style.left / width / transform に 書く px は 拡大「前」の CSS px。
+     そのまま 書くと zoom ばい ずれるので、zoomOf で わってから 書く。
+       AppUI.zoomOf(el)        → その 要素に かかっている 倍率(黒板モードの main の 中なら 1.3、ふだんは 1)
+       AppUI.rectIn(el, box)   → el の 位置・大きさを box の 中の CSS px で(box の 枠線の 内がわが 0,0)
+                                  box を 省くと 大きさだけ CSS px に もどした 値(left/top は 画面基準 ÷ 倍率) */
+  function zoomOf(el) {
+    el = $el(el);
+    if (!el || el.nodeType !== 1) return 1;
+    var z = 1;
+    if (typeof el.currentCSSZoom === 'number' && el.currentCSSZoom > 0) z = el.currentCSSZoom;
+    else {
+      for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+        var v = parseFloat(getComputedStyle(e).zoom);
+        if (v > 0) z *= v;
+      }
+    }
+    return Math.round(z * 10000) / 10000;   // 1.2999999 → 1.3(float の 誤差を まるめる)
+  }
+  function rectIn(el, box) {
+    el = $el(el); box = $el(box);
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    var z, ox = 0, oy = 0;
+    if (box) {
+      var b = box.getBoundingClientRect();
+      z = zoomOf(box);
+      ox = b.left / z + (box.clientLeft || 0);
+      oy = b.top / z + (box.clientTop || 0);
+    } else {
+      z = zoomOf(el);
+    }
+    var left = r.left / z - ox, top = r.top / z - oy, w = r.width / z, h = r.height / z;
+    return { left: left, top: top, width: w, height: h, right: left + w, bottom: top + h, x: left, y: top, zoom: z };
   }
 
   /* ============================================================
@@ -1412,6 +1480,10 @@
              items: [ { en:'soccer', img:'soccer.jpg', emoji:'⚽' }, … ],  // さいしょの ことば
              fields: { third:'3人称の形' },  // en / img / emoji の ほかに 先生に 入れてほしい 項目(任意)
              derive: function(it){ return { third: it.en + 's' }; },  // 足された ことばの おぎない(任意)
+             // fields の 値は 見出しの 文字列 か { label, multiline:true, max:400, rows:4, keepEmpty:true, hidden:true }
+             //   multiline … 複数行の らん(textarea)。max … 字数の 上限(既定 80、multiline は 400)
+             //   keepEmpty … 先生が 空に した ときは 空の まま(derive で うめない)
+             //   hidden    … パネルに 出さない(古い URL を 読む ためだけに のこす 項目)
              min: 2, max: 30
            }
          }
@@ -1419,7 +1491,8 @@
        var LIKES = CFG.list('likes');      // URL の #cfg=… が あれば それ、無ければ さいしょの ことば
      ・URL の #cfg=… は AppUI.codec で 圧縮した JSON。こわれていたら だまって さいしょの ことばに もどる。
      ・せっていは URL の 中に だけ 入る(どこにも 送信しない)。
-     ・フッタの 下に「⚙️ 先生用」ボタンが できる(button:false で なし、button:'#id' で 指定)。
+     ・ヘッダの 操作子の 列に「⚙️ 先生用」ボタンが できる(button:false で なし、button:'#id' で 指定、
+       place:'footer' で フッタの すぐ下)。
      ============================================================ */
   var BASE_FIELDS = [
     { key: 'en', label: 'ことば(英語)' },
@@ -1447,9 +1520,24 @@
         for (var i = 0; i < BASE_FIELDS.length; i++) if (BASE_FIELDS[i].key === key) return BASE_FIELDS[i];
         return { key: key, label: key };
       });
-      if (d.fields) Object.keys(d.fields).forEach(function (key) { f.push({ key: key, label: d.fields[key] }); });
+      if (d.fields) Object.keys(d.fields).forEach(function (key) {
+        var v = d.fields[key];
+        var o = (v && typeof v === 'object') ? v : { label: v };
+        f.push({
+          key: key, label: o.label || key,
+          multiline: !!o.multiline,
+          max: (o.max > 0) ? Math.floor(o.max) : (o.multiline ? 400 : 80),
+          rows: o.rows || 3,
+          keepEmpty: !!o.keepEmpty,
+          hidden: !!o.hidden,
+          placeholder: o.placeholder || ''
+        });
+      });
       return f;
     }
+    function maxOf(fd) { return fd.max || 80; }
+    /* keepEmpty の 項目が ある(= URL に e:1 の 印を つけて「空 = 空のまま」と 読ませる) */
+    var hasKeepEmpty = keys.some(function (k) { return fieldsOf(k).some(function (fd) { return fd.keepEmpty; }); });
     function defaultsOf(k) { return (decl[k] && decl[k].items) || []; }
     function baseItem(k, en) {
       var defs = defaultsOf(k);
@@ -1462,6 +1550,8 @@
     function sanitize(raw) {
       if (!raw || typeof raw !== 'object' || raw.v !== 1 || raw.a !== id || !raw.l || typeof raw.l !== 'object') return null;
       var out = {}, n = 0;
+      // e:1 の URL では keepEmpty の 項目の 空文字は「空のまま」(印の ない 古い URL では 今までどおり derive で うめる)
+      var keepE = raw.e === 1;
       keys.forEach(function (k) {
         var arr = raw.l[k];
         if (!Array.isArray(arr)) return;
@@ -1472,16 +1562,19 @@
           if (!en || seen[en]) return;
           seen[en] = 1;
           var base = baseItem(k, en), it = base ? copy(base) : {};
+          var keep = {};
           f.forEach(function (fd, i) {
             var v = row[i];
             if (v === null || v === undefined) return;          // null = さいしょの まま
-            it[fd.key] = (typeof v === 'string') ? v.trim().slice(0, 80) : String(v).slice(0, 80);
+            v = (typeof v === 'string') ? v.replace(/\r\n?/g, '\n').trim() : String(v);
+            it[fd.key] = v.slice(0, maxOf(fd));
+            if (keepE && fd.keepEmpty && it[fd.key] === '') keep[fd.key] = 1;
           });
           it.en = en;
           if (!base && typeof d.derive === 'function') {
             try {
               var extra = d.derive(copy(it)) || {};
-              for (var p in extra) if (it[p] === undefined || it[p] === '') it[p] = extra[p];
+              for (var p in extra) if (it[p] === undefined || (it[p] === '' && !keep[p])) it[p] = extra[p];
             } catch (e) {}
           }
           if (!it.img) it.img = null;
@@ -1514,8 +1607,9 @@
           var en = String(it.en).trim(), base = baseItem(k, en);
           var row = f.map(function (fd, i) {
             if (i === 0) return en;
-            var v = it[fd.key] == null ? '' : String(it[fd.key]).trim();
+            var v = it[fd.key] == null ? '' : String(it[fd.key]).replace(/\r\n?/g, '\n').trim();
             if (base && String(base[fd.key] == null ? '' : base[fd.key]) === v) return null;
+            if (fd.hidden && v === '') return null;
             return v;
           });
           while (row.length > 1 && row[row.length - 1] === null) row.pop();
@@ -1526,7 +1620,9 @@
         l[k] = rows; n++;
       });
       if (!n) return '';
-      return codec.encode({ v: 1, a: id, l: l });
+      var o = { v: 1, a: id, l: l };
+      if (hasKeepEmpty) o.e = 1;
+      return codec.encode(o);
     }
     function urlFor(lists) {
       var base = String(global.location.href).split('#')[0];
@@ -1591,14 +1687,18 @@
         var sec = lists.querySelector('[data-cfg-key="' + k + '"]');
         if (!sec) { sec = mk('section', 'app-cfg-sec'); sec.setAttribute('data-cfg-key', k); lists.appendChild(sec); }
         sec.innerHTML = '';
-        var d = decl[k], f = fieldsOf(k), rows = work[k], min = d.min || 1, max = d.max || 40;
+        var d = decl[k], all = fieldsOf(k), rows = work[k], min = d.min || 1, max = d.max || 40;
+        var f = all.filter(function (fd) { return !fd.hidden; });
+        // 絵カードも 絵文字も もたない リストでは ❓ の サムネイル欄を 出さない
+        var hasThumb = d.thumb !== false && f.some(function (fd) { return fd.key === 'img' || fd.key === 'emoji'; });
+        sec.classList.toggle('app-cfg-nothumb', !hasThumb);
         var h = mk('h4', 'app-cfg-h', (d.label || k) + ' ');
         h.appendChild(mk('span', 'app-cfg-count', rows.length + ' / ' + max));
         sec.appendChild(h);
         var head = mk('div', 'app-cfg-row app-cfg-head');
         head.appendChild(mk('span', 'app-cfg-mv', ''));
-        f.forEach(function (fd) { head.appendChild(mk('span', 'app-cfg-lb', fd.label)); });
-        head.appendChild(mk('span', 'app-cfg-thumb', ''));
+        f.forEach(function (fd) { head.appendChild(mk('span', 'app-cfg-lb' + (fd.multiline ? ' app-cfg-lb-long' : ''), fd.label)); });
+        if (hasThumb) head.appendChild(mk('span', 'app-cfg-thumb', ''));
         head.appendChild(mk('span', 'app-cfg-del', ''));
         sec.appendChild(head);
         rows.forEach(function (r, i) {
@@ -1612,23 +1712,52 @@
           dn.addEventListener('click', function () { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); renderList(k); });
           mv.appendChild(up); mv.appendChild(dn);
           row.appendChild(mv);
-          var thumb = mk('span', 'app-cfg-thumb');
+          var thumb = hasThumb ? mk('span', 'app-cfg-thumb') : null;
           function paintThumb() {
+            if (!thumb) return;
             thumb.innerHTML = '';
             thumb.appendChild(cardImg(r.img || null, r.emoji || '❓'));
           }
+          var inputs = {};
+          if (!r._auto) r._auto = {};
+          /* 先生が 足した 語: keepEmpty の 項目は derive の 案を らんに 入れて 見せる
+             (空に すれば「空のまま」。自分で 書きかえた 項目は さわらない) */
+          function suggest() {
+            if (typeof d.derive !== 'function' || !String(r.en || '').trim() || baseItem(k, String(r.en).trim())) return;
+            var ex = null;
+            try { ex = d.derive({ en: String(r.en).trim() }) || {}; } catch (e) { return; }
+            all.forEach(function (fd) {
+              if (!fd.keepEmpty || ex[fd.key] == null) return;
+              if (r[fd.key] !== '' && !r._auto[fd.key]) return;
+              r[fd.key] = String(ex[fd.key]);
+              r._auto[fd.key] = true;
+              if (inputs[fd.key]) inputs[fd.key].value = r[fd.key];
+            });
+          }
           f.forEach(function (fd) {
-            var inp = mk('input', 'app-cfg-in app-cfg-' + fd.key);
-            inp.type = 'text';
+            var inp;
+            if (fd.multiline) {
+              inp = mk('textarea', 'app-cfg-in app-cfg-long app-cfg-' + fd.key);
+              inp.rows = fd.rows;
+            } else {
+              inp = mk('input', 'app-cfg-in app-cfg-' + fd.key);
+              inp.type = 'text';
+            }
             inp.value = r[fd.key] || '';
-            inp.maxLength = 80;
+            inp.maxLength = maxOf(fd);
+            if (fd.placeholder) inp.placeholder = fd.placeholder;
             inp.setAttribute('aria-label', fd.label);
-            inp.addEventListener('input', function () { r[fd.key] = inp.value; });
-            inp.addEventListener('change', function () { r[fd.key] = inp.value; paintThumb(); });
+            inputs[fd.key] = inp;
+            inp.addEventListener('input', function () { r[fd.key] = inp.value; r._auto[fd.key] = false; });
+            inp.addEventListener('change', function () {
+              r[fd.key] = inp.value;
+              if (fd.key === 'en') suggest();
+              paintThumb();
+            });
             row.appendChild(inp);
           });
           paintThumb();
-          row.appendChild(thumb);
+          if (thumb) row.appendChild(thumb);
           var del = mk('button', 'app-cfg-mini app-cfg-del', '✕');
           del.type = 'button';
           del.setAttribute('aria-label', 'けす');
@@ -1728,15 +1857,30 @@
         if (!b) {
           b = mk('button', 'app-cfg-btn', '⚙️ 先生用');
           b.type = 'button';
-          // フッタの すぐ下(無ければ ページの いちばん下)に 1行で おく
-          var wrap = mk('div', 'app-cfg-btn-wrap');
-          wrap.appendChild(b);
-          var foot = document.querySelector('body > footer') || document.querySelector('footer');
-          if (foot && foot.parentNode) foot.parentNode.insertBefore(wrap, foot.nextSibling);
-          else document.body.appendChild(wrap);
+          /* 既定は ヘッダの 操作子の 列(「ポータルへ」の 左)。body が flex で main が 画面いっぱいの
+             アプリでも 中身と 重ならない。place:'footer' で 前の 置き場(フッタの すぐ下)。 */
+          var inHeader = opts.place !== 'footer';
+          if (inHeader) {
+            b.classList.add('app-cfg-nav');
+            inHeader = addHeaderButton(b);
+            if (!inHeader) b.classList.remove('app-cfg-nav');
+          }
+          if (!inHeader) {
+            // フッタの すぐ下(無ければ ページの いちばん下)に 1行で おく
+            var wrap = mk('div', 'app-cfg-btn-wrap');
+            wrap.appendChild(b);
+            var foot = document.querySelector('body > footer') || document.querySelector('footer');
+            if (foot && foot.parentNode) foot.parentNode.insertBefore(wrap, foot.nextSibling);
+            else document.body.appendChild(wrap);
+          }
         }
         b.setAttribute('data-teacher', '');
-        if (over) {
+        if (b.classList.contains('app-cfg-nav')) {
+          // ヘッダでは みじかく(せまい 画面では ⚙️ だけ。aria-label で 読める)
+          b.innerHTML = '⚙️<span class="app-cfg-lbl"> ' + (over ? 'せってい使用中' : '先生用') + '</span>';
+          b.setAttribute('aria-label', over ? '先生の せってい 使用中' : '先生用せってい');
+          if (over) b.classList.add('app-cfg-on');
+        } else if (over) {
           b.classList.add('app-cfg-on');
           b.textContent = '⚙️ 先生の せってい 使用中';
         }
@@ -1806,6 +1950,8 @@
     recorder: recorder,
     whiteOut: whiteOut,
     boardMode: boardMode,
+    zoomOf: zoomOf,
+    rectIn: rectIn,
     config: config,
     codec: codec,
     qr: qr,

@@ -329,3 +329,178 @@ def _(t):
     t.ok(t.js("() => !!document.getElementById('mode-model')"), "smalltalk が ひらけない")
     t.ctx.set_offline(False)
     t.allow_errors()   # オフライン中の フォント読みこみ失敗などは 気にしない
+
+
+
+CFG_CHECK_JS = """() => {
+    const b = document.querySelector('.app-cfg-btn');
+    if (!b) return { none: true };
+    b.scrollIntoView({ block: 'center' });
+    const r = b.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const st = getComputedStyle(b);
+    return { w: r.width, h: r.height, vis: st.visibility !== 'hidden' && st.display !== 'none' && r.width > 0,
+             top: hit === b || b.contains(hit), hit: hit ? (hit.id || String(hit.className) || hit.tagName) : null };
+}"""
+
+
+@scenario("kit: 全アプリで「⚙️ 先生用」が 見えていて 押せる(ふつう・黒板・390px)")
+def _(t):
+    no_cfg = []
+    for f in sorted((ROOT / "apps").glob("*.html")):
+        path = f.relative_to(ROOT).as_posix()
+        uses = "AppUI.config(" in f.read_text(encoding="utf-8")
+        for mode, w in (("ふつう", 1280), ("黒板", 1280), ("390px", 390)):
+            t.page.set_viewport_size({"width": w, "height": 800})
+            t.open(path, wait=200)
+            t.js("(on) => { try { localStorage.setItem('appui:board', on ? 'true' : 'false'); } catch (e) {} }",
+                 mode == "黒板")
+            t.page.reload()
+            t.wait(300)
+            r = t.js(CFG_CHECK_JS)
+            if r.get("none"):
+                t.ok(not uses, f"{path}: config を つかうのに ⚙️ ボタンが ない")
+                if mode == "ふつう":
+                    no_cfg.append(f.stem)
+                continue
+            t.ok(r["vis"] and r["top"], f"{path}({mode}): ⚙️ 先生用 が 見えない/ほかの 要素の 下({r})")
+            t.page.locator(".app-cfg-btn").first.click(timeout=3000)
+            t.wait(150)
+            t.ok(t.visible(".app-cfg-modal.show"), f"{path}({mode}): 押しても パネルが ひらかない")
+            t.page.keyboard.press("Escape")
+            # 「ポータルへ」(a.app-nav-btn)に 下線が ない
+            deco = t.js("() => { const a = document.querySelector('a.app-nav-btn');"
+                        " return a ? getComputedStyle(a).textDecorationLine : 'none'; }")
+            t.eq(deco, "none", f"{path}: ポータルへ に 下線")
+    t.page.set_viewport_size({"width": 1280, "height": 800})
+    # config を もたない アプリ(先生用せっていの 対象外)
+    t.eq(no_cfg, ["g3_u8_whatsthis", "g6_u5_foodchain"], "config の ない アプリ")
+    t.expect_no_speech("先生用ボタン")
+
+
+@scenario("kit: sayButton / recorder の lang(英語 以外の 言語で 読む)", mic=True)
+def _(t):
+    t.open(DEMO)
+    t.reset_speech()
+    t.click("#say-row button", nth=2)
+    t.eq([t.spoken(), t.spoken_langs()], [["Bonjour !"], ["fr-FR"]], "sayButton の lang")
+    t.reset_speech()
+    t.click("#say-row button", nth=0)
+    t.eq(t.spoken_langs(), ["en-US"], "lang なしは 英語")
+    # 関数で わたすと 押した 瞬間の 言語
+    res = t.js("""() => {
+        let lang = 'ko-KR';
+        const b = AppUI.sayButton(['안녕', '하세요'], { lang: () => lang }); document.body.appendChild(b);
+        window.__speakLog.length = 0; window.__speakLang.length = 0;
+        b.click(); const a = window.__speakLang.slice();
+        lang = 'zh-CN'; b.click();
+        const d = document.createElement('div'); document.body.appendChild(d);
+        const r = AppUI.recorder(d, { model: 'Hei!', lang: () => 'fi-FI' });
+        r.el.querySelector('.app-rec-model').click();
+        const ls = document.createElement('div'); document.body.appendChild(ls);
+        AppUI.sayLines(ls, ['Hola', { text: 'Ciao', lang: 'it-IT' }], { lang: 'es-ES' });
+        ls.querySelectorAll('button').forEach(x => x.click());
+        return [a, window.__speakLang.slice()];
+    }""")
+    t.eq(res[0], ["ko-KR", "ko-KR"], "関数の lang(配列も)")
+    t.eq(res[1], ["ko-KR", "ko-KR", "zh-CN", "zh-CN", "fi-FI", "es-ES", "it-IT"], "recorder / sayLines の lang")
+
+
+@scenario("kit: peek の ms:0 は 自動で とじない 切りかえ")
+def _(t):
+    t.open(DEMO)
+    masked = "() => document.getElementById('peek-toggle').classList.contains('app-peek-masked')"
+    t.ok(t.js(masked), "はじめから 見えている")
+    t.expect_text("#btn-peek3", "👀 見る")
+    t.click("#btn-peek3")
+    t.ok(not t.js(masked), "おしても 見えない")
+    t.expect_text("#btn-peek3", "🙈 かくす")
+    t.wait(4600)
+    t.ok(not t.js(masked), "ms:0 なのに 時間で とじた")
+    t.click("#btn-peek3")
+    t.ok(t.js(masked), "もう一度 おしても かくれない")
+    t.expect_text("#btn-peek3", "👀 見る")
+    # toggle:false を 明示すれば おしても とじない(close() だけ)
+    res = t.js("""() => {
+        const b = document.createElement('button'); document.body.appendChild(b);
+        const p = AppUI.peek({ button: b, ms: 0, toggle: false, render: () => {} });
+        b.click(); b.click(); const a = p.isOpen(); p.close();
+        return [a, p.isOpen(), p.ms];
+    }""")
+    t.eq(res, [True, False, 0], "ms:0 + toggle:false")
+    t.expect_no_speech("peek")
+
+
+@scenario("kit: boardMode の onChange / appui:board と zoomOf / rectIn")
+def _(t):
+    t.open(DEMO)
+    t.js("() => { window.__ev = []; addEventListener('appui:board', e => __ev.push(e.detail.on)); }")
+    t.eq(t.js("() => AppUI.zoomOf('#board-state')"), 1, "ふだんの 倍率")
+    t.click(".app-board-btn")
+    t.eq(t.js("() => [__boardLog.slice(), __ev.slice()]"), [[True], [True]], "on の 通知")
+    t.eq(t.js("() => AppUI.zoomOf('#board-state')"), 1.3, "黒板モードの 倍率")
+    t.eq(t.js("() => AppUI.zoomOf(document.querySelector('header'))"), 1, "main の 外は 1")
+    # rectIn は 拡大前の CSS px(offsetLeft / offsetWidth と 一致する)
+    r = t.js("""() => {
+        const box = document.getElementById('sec-board'), el = document.getElementById('board-state');
+        const r = AppUI.rectIn(el, box), raw = el.getBoundingClientRect();
+        return { w: r.width, ow: el.offsetWidth, raw: raw.width, left: r.left, ol: el.offsetLeft - box.offsetLeft - box.clientLeft,
+                 top: r.top, ot: el.offsetTop - box.offsetTop - box.clientTop, z: r.zoom };
+    }""")
+    t.ok(abs(r["w"] - r["ow"]) < 1 and abs(r["raw"] - r["ow"] * 1.3) < 2, f"rectIn の 大きさ: {r}")
+    t.ok(abs(r["left"] - r["ol"]) < 1.5 and abs(r["top"] - r["ot"]) < 1.5, f"rectIn の 位置: {r}")
+    # あとから onChange を 足す / とりけす。同じ 値の set では 通知しない
+    t.js("() => { window.__n = 0; window.__off = AppUI.boardMode().onChange(() => __n++); AppUI.boardMode().set(true); }")
+    t.eq(t.js("() => __n"), 0, "かわらないのに 通知")
+    t.click(".app-board-btn")
+    t.eq(t.js("() => [__boardLog.slice(), __ev.slice(), __n]"), [[True, False], [True, False], 1], "off の 通知")
+    t.js("() => { __off(); AppUI.boardMode().toggle(); }")
+    t.eq(t.js("() => __n"), 1, "とりけした のに 通知")
+    t.js("() => AppUI.boardMode().set(false)")
+    t.expect_no_speech("boardMode")
+
+
+@scenario("kit: config の 長い文の らん・サムネイルなし・keepEmpty")
+def _(t):
+    t.open(DEMO)
+    t.click(".app-cfg-btn")
+    lines = '.app-cfg-sec[data-cfg-key="lines"]'
+    things = '.app-cfg-sec[data-cfg-key="things"]'
+    # 絵カードも 絵文字も ない リストには ❓ の 欄が ない
+    t.eq(t.count(f"{lines} .app-cfg-thumb"), 0, "サムネイル欄が ある")
+    t.ok(t.count('.app-cfg-sec[data-cfg-key="fruits"] .app-cfg-thumb') > 0, "くだものの サムネイルが ない")
+    # 長い 文の らんは textarea(字数の 上限つき)
+    ta = f"{lines} textarea.app-cfg-talk"
+    t.eq(t.count(ta), 1, "textarea が ない")
+    t.eq(t.js(f"() => document.querySelector('{ta}').maxLength"), 300, "字数の 上限")
+    long_text = "\n".join(["Line %d: I like soccer very much. How about you?" % i for i in range(5)])
+    t.fill(ta, long_text)
+    # keepEmpty: 足した 語には derive の 案が 入り、空に すれば 空のまま
+    t.click(f"{things} .app-cfg-add")
+    row = t.page.locator(f"{things} .app-cfg-row:not(.app-cfg-head)").nth(2)
+    row.locator(".app-cfg-en").fill("eraser")
+    row.locator(".app-cfg-en").dispatch_event("change")
+    t.eq(row.locator(".app-cfg-article").input_value(), "an", "derive の 案")
+    t.click(f"{things} .app-cfg-add")
+    row = t.page.locator(f"{things} .app-cfg-row:not(.app-cfg-head)").nth(3)
+    row.locator(".app-cfg-en").fill("glasses")
+    row.locator(".app-cfg-en").dispatch_event("change")
+    row.locator(".app-cfg-article").fill("")
+    t.click(".app-cfg-make")
+    url = t.js("() => document.querySelector('.app-cfg-url').value")
+    t.page.goto(url)
+    t.page.reload()
+    t.wait(300)
+    t.eq(t.js("() => __cfg.list('lines')[0].talk"), long_text, "長い 文が 80字で 切れる/かわる")
+    t.eq(t.js("() => __cfg.list('things').map(x => x.en + ':' + x.article)"),
+         ["pen:a", "scissors:", "eraser:an", "glasses:"], "keepEmpty")
+    # 印(e:1)の ない 古い URL では 空らんは 今までどおり derive で うめる
+    enc = t.js("() => AppUI.codec.encode({ v:1, a:'demo', l:{ things:[['pen'], ['apple', '', '']] } })")
+    t.open(DEMO + "#cfg=" + enc)
+    t.eq(t.js("() => __cfg.list('things').map(x => x.en + ':' + x.article)"), ["pen:a", "apple:an"], "古い URL の 互換")
+    # 長すぎる 文は 項目ごとの 上限で 切る
+    enc = t.js("(s) => AppUI.codec.encode({ v:1, a:'demo', l:{ lines:[['Hi', s]] } })", "x" * 1000)
+    t.open(DEMO + "#cfg=" + enc)
+    t.eq(t.js("() => __cfg.list('lines')[0].talk.length"), 300, "multiline の 上限")
+    t.expect_no_speech("config")

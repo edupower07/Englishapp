@@ -1229,8 +1229,7 @@ function drawOrder(){
   for(var i=0;i<kinds;i++){
     order.push({ id:pool[i].id, n:1 + Math.floor(Math.random()*3) });   /* 1〜3こ(uncountable は表示のみ無視) */
   }
-  orderShown = true;
-  renderOrder();
+  orderPeek.open();
 }
 function renderOrder(){
   var grid = $('order-grid');
@@ -1240,11 +1239,9 @@ function renderOrder(){
     h.className = 'j-hidebox';
     h.innerHTML = '<span class="j-hideico">🙈</span><span>ちゅうもんカードは かくれています<br>おきゃくさんは 口で つたえよう</span>';
     grid.appendChild(h);
-    $('btn-eye').textContent = '👀 見る';
     $('order-eye').textContent = 'かくれています';
     return;
   }
-  $('btn-eye').textContent = '🙈 かくす';
   $('order-eye').textContent = 'おきゃくさんだけ 見よう';
   var byId = byIdFor(shopType);
   order.forEach(function(o){
@@ -1271,8 +1268,10 @@ function resetJudge(){
   $('btn-ng').disabled = false;
   shopRefs.vessel.classList.remove('ok','ng');
 }
-$('btn-eye').addEventListener('click', function(){
-  orderShown = !orderShown; sfx('tap'); renderOrder();
+/* 🙈 かくす / 👀 見る の 切りかえ(時間では とじない。AppUI.peek の ms:0) */
+var orderPeek = AppUI.peek({
+  button: '#btn-eye', ms: 0, idleLabel: '👀 見る', openLabel: '🙈 かくす', initial: 'none',
+  render: function(open){ orderShown = open; renderOrder(); }
 });
 $('btn-neworder').addEventListener('click', function(){
   sfx('tap'); shopStage.clear(); resetJudge(); drawOrder();
@@ -1301,7 +1300,7 @@ $('btn-ok').addEventListener('click', function(){
   $('shop-score').textContent = String(score);
   shopRefs.vessel.classList.remove('ng');
   shopRefs.vessel.classList.add('ok');
-  orderShown = true; renderOrder();
+  orderPeek.open();
   sfx('correct');
   celebrate({ title:'ちゅうもん どおり!', sub:'"Thank you." と つたえて こうたいしよう', icon:'🎉' });
   $('next-row').classList.remove('app-hidden');

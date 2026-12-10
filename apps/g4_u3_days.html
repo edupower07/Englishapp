@@ -1002,7 +1002,8 @@ function startPair(useOwn){
   }else{
     pair.schedule = randomWeek();
   }
-  pair.hidden = true; pair.curAct = null; pair.curDay = null;
+  pair.curAct = null; pair.curDay = null;
+  pairPeek.close();   // pair.hidden = true(ひみつの 時間割は かくして はじめる)
   pair.asked = 0; pair.correct = 0; pair.streak = 0; pair.awaiting = false;
   go('pair');
 }
@@ -1032,7 +1033,6 @@ function renderPairSchedule(){
     grid.appendChild(cell);
   });
   $('pair-wrap').classList.toggle('hidden-cover', pair.hidden);
-  $('btn-pair-eye').textContent = pair.hidden ? '👀 みせる' : '🙈 かくす';
 }
 function renderPairHud(){
   $('pair-asked').textContent = String(pair.asked);
@@ -1118,7 +1118,11 @@ function pairAnswer(guess){
 }
 $('btn-pair-setup-own').addEventListener('click', function(){ sfx('tap'); startPair(true); });
 $('btn-pair-setup-practice').addEventListener('click', function(){ sfx('tap'); startPair(false); });
-$('btn-pair-eye').addEventListener('click', function(){ pair.hidden = !pair.hidden; sfx('tap'); renderPairSchedule(); });
+/* 👀 みせる / 🙈 かくす の 切りかえ(時間では とじない。AppUI.peek の ms:0) */
+var pairPeek = AppUI.peek({
+  button: '#btn-pair-eye', ms: 0, idleLabel: '👀 みせる', openLabel: '🙈 かくす', initial: 'none',
+  render: function(open){ pair.hidden = !open; if(pair.schedule) renderPairSchedule(); }
+});
 $('btn-pair-random').addEventListener('click', function(){
   pair.curAct = pick(ACTIVITIES).id;
   pair.curDay = Math.floor(Math.random() * 7);

@@ -124,8 +124,12 @@ class T:
     def spoken(self):
         return self.js("() => window.__speakLog.slice()")
 
+    def spoken_langs(self):
+        """発話ごとの 言語(spoken() と 同じ 順)"""
+        return self.js("() => (window.__speakLang || []).slice()")
+
     def reset_speech(self):
-        self.js("() => { window.__speakLog.length = 0; }")
+        self.js("() => { window.__speakLog.length = 0; if (window.__speakLang) window.__speakLang.length = 0; }")
 
     def expect_no_speech(self, where=""):
         log = self.spoken()

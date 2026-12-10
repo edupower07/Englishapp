@@ -54,7 +54,11 @@ def _(t):
     t.expect_no_speech("ミッション")
     country = t.text("#m-country")
     greet = t.text("#m-greet")
-    log = t.click_say("#btn-m-speak")
+    # ろくおんが 使える 端末では ろくおん部品の 🔊、使えなければ 上の 🔊
+    model = "#rec-mission .app-rec-model" if t.visible("#rec-mission .app-rec") else "#btn-m-speak"
+    t.ok(t.visible(model) and not (t.visible("#rec-mission .app-rec") and t.visible("#btn-m-speak")),
+         "おてほんの 🔊 が 2つ ならぶ / 1つも ない")
+    log = t.click_say(model)
     t.eq(len(log), 1, "おてほん")
     t.ok(G3U1_SPEAK.get(log[0]) is not None, f"おてほんが あいさつでない: {log}")
     t.ok(greet.rstrip("!") in log[0] or log[0] == "Namaste", f"表示と 読みが ちがう: {greet} / {log}")
@@ -101,7 +105,21 @@ def _(t):
     t.wait(500)
     t.click("#rec-mission .app-rec-btn", wait=400)
     t.page.wait_for_function("() => !document.querySelector('#rec-mission .app-rec-play').disabled", timeout=4000)
-    t.eq(t.count("#rec-mission .app-rec-model"), 0, "おてほんは 上の 🔊(言語が 国ごとに ちがう)")
+    # ろくおん部品の おてほんは その国の 言語で 読む(上の 🔊 は かくれる)
+    t.expect_hidden("#btn-m-speak")
+    langs = {"にほん": "ja-JP", "アメリカ": "en-US", "ちゅうごく": "zh-CN", "かんこく": "ko-KR", "インド": "hi-IN",
+             "ケニア": "en-US", "フィンランド": "fi-FI", "フランス": "fr-FR"}
+    for _i in range(4):
+        jp = t.text("#m-country")
+        t.reset_speech()
+        t.click("#rec-mission .app-rec-model")
+        t.eq(t.spoken_langs(), [langs[jp]], f"{jp} の おてほんの 言語")
+        t.reset_speech()
+        t.click("#btn-m-shuffle")
+    t.click("#rec-mission .app-rec-btn", wait=300)
+    t.page.wait_for_function("() => document.querySelector('#rec-mission .app-rec').dataset.state === 'recording'", timeout=4000)
+    t.click("#rec-mission .app-rec-btn", wait=400)
+    t.page.wait_for_function("() => !document.querySelector('#rec-mission .app-rec-play').disabled", timeout=4000)
     t.click("#btn-m-shuffle")
     t.ok(t.js("() => document.querySelector('#rec-mission .app-rec-play').disabled"), "べつの ミッションで ろくおんが のこる")
     t.screenshot("g3_u1_mission")

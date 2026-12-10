@@ -112,6 +112,10 @@ def _(t):
     # 黒板モード(ズーム中も ドラッグで きせられる)
     t.click(".app-board-btn")
     t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    # 天気の 粒の 範囲(--fx-w)は CSS px(zoom の 分を わる)。切りかえの 通知(onChange)で 測りなおす
+    fxw = t.js("() => { const c = document.getElementById('w-scene-fx');"
+               " return [parseFloat(c.style.getPropertyValue('--fx-w')), c.offsetWidth]; }")
+    t.ok(abs(fxw[0] - fxw[1]) <= 1, f"黒板モードで --fx-w が ずれる: {fxw}")
     t.click('#w-pal [data-cid="coat"] .w-fword')
     drag(t, '#w-pal [data-cid="scarf"]', "#w-charstage-wrap .w-charstage", 0.4)
     t.eq(st()["worn"], {"body": "coat", "neck": "scarf"}, "黒板モードで ドラッグ")
@@ -1523,4 +1527,51 @@ def _(t):
     t.click('#tabs .m-tab[data-tab="more"]')
     t.ok(t.count("#pool .m-pcard") >= 19, "もっと の カード")
     t.eq(len(st()["list"]), 2, "ほぞん")
+    t.expect_no_speech("最後")
+
+
+@scenario("g4: 🙈 かくす / 👀 見る の 切りかえ(AppUI.peek ms:0)は 時間で とじない", height=1400)
+def _(t):
+    # お店やさん(u5 / u7 / u7b): お題は はじめ 見えていて、🙈 で かくす・👀 で 見る
+    for path, mode, st_fn in [("apps/g4_u5_stationery.html", "#mode-shop", "__stState"),
+                              ("apps/g4_u7_juicepizza.html", "#mode-shop", None),
+                              ("apps/g4_u7b_yogurtsalad.html", "#mode-shop", None)]:
+        t.open(path)
+        if t.count(mode):
+            t.click(mode)
+        t.expect_text("#btn-eye", "🙈 かくす")
+        t.eq(t.js("() => document.getElementById('btn-eye').getAttribute('aria-pressed')"), "true", path)
+        t.click("#btn-eye")
+        t.expect_text("#btn-eye", "👀 見る")
+        t.wait(300)
+        t.click("#btn-eye")
+        t.expect_text("#btn-eye", "🙈 かくす")
+        t.wait(4500)   # 時間では とじない
+        t.expect_text("#btn-eye", "🙈 かくす")
+        t.ok("かくれています" not in t.text("#order-eye"), f"{path}: 時間で かくれた")
+        t.expect_no_speech(path)
+    # 学校あんない(u8): 目的地は はじめ かくれていて、👀 で 見る
+    t.open("apps/g4_u8_school.html")
+    t.click("#mode-guide")
+    t.expect_text("#btn-guide-eye", "👀 見る")
+    t.click("#btn-guide-eye")
+    t.expect_text("#btn-guide-eye", "🙈 かくす")
+    t.wait(4500)
+    t.expect_text("#guide-eye-state", "あんない役だけ")
+    t.click("#btn-home")              # もう一度 はいると つぎの 目的地(かくれて はじまる)
+    t.click("#mode-guide")
+    t.expect_text("#btn-guide-eye", "👀 見る")
+    t.expect_text("#guide-eye-state", "かくれています")
+    # 時間割(u3 あてっこ)
+    t.open("apps/g4_u3_days.html")
+    t.click("#mode-pair")
+    t.click("#btn-pair-setup-practice")
+    t.expect_text("#btn-pair-eye", "👀 みせる")
+    t.ok(t.js("() => document.getElementById('pair-wrap').classList.contains('hidden-cover')"), "はじめから 見える")
+    t.click("#btn-pair-eye")
+    t.expect_text("#btn-pair-eye", "🙈 かくす")
+    t.wait(4500)
+    t.ok(not t.js("() => document.getElementById('pair-wrap').classList.contains('hidden-cover')"), "時間で かくれた")
+    t.click("#btn-pair-eye")
+    t.ok(t.js("() => document.getElementById('pair-wrap').classList.contains('hidden-cover')"), "かくれない")
     t.expect_no_speech("最後")

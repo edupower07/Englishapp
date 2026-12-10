@@ -1045,8 +1045,7 @@ var score = 0;
 
 function drawOrder(){
   order = makeQuestion();
-  orderShown = true;
-  renderOrder();
+  orderPeek.open();
 }
 function renderOrder(){
   var body = $('order-body');
@@ -1056,11 +1055,9 @@ function renderOrder(){
     h.className = 'st-hidebox';
     h.innerHTML = '<span class="st-hideico">🙈</span><span>お題カードは かくれています<br>おきゃくさんは 覚えて 口で たずねよう</span>';
     body.appendChild(h);
-    $('btn-eye').textContent = '👀 見る';
     $('order-eye').textContent = 'かくれています';
     return;
   }
-  $('btn-eye').textContent = '🙈 かくす';
   $('order-eye').textContent = 'おきゃくさんだけ 見よう';
   if(!order) return;
   var card = document.createElement('div');
@@ -1097,8 +1094,10 @@ function resetJudge(){
   $('btn-ng').disabled = false;
   $('shop-basket').classList.remove('ok','ng');
 }
-$('btn-eye').addEventListener('click', function(){
-  orderShown = !orderShown; sfx('tap'); renderOrder();
+/* 🙈 かくす / 👀 見る の 切りかえ(時間では とじない。AppUI.peek の ms:0) */
+var orderPeek = AppUI.peek({
+  button: '#btn-eye', ms: 0, idleLabel: '👀 見る', openLabel: '🙈 かくす', initial: 'none',
+  render: function(open){ orderShown = open; renderOrder(); }
 });
 $('btn-neworder').addEventListener('click', function(){
   sfx('tap'); shopStage.clear(); resetJudge(); drawOrder();

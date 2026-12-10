@@ -150,6 +150,8 @@ footer.g-foot{ text-align:center; padding:16px; color:#b2bec3; font-size:.72rem;
   .g-flag-grid{ grid-template-columns:repeat(2,1fr); }
   .g-stampbar-label{ display:none; }
 }
+/* ろくおん部品が 出ているときは その「🔊 おてほん」を つかうので、上の 🔊 は かくす */
+.g-mission-card:has(#rec-mission .app-rec:not([hidden])) #m-speak-row{ display:none; }
 </style>
 </head>
 <body class="app-ui-root">
@@ -229,7 +231,7 @@ footer.g-foot{ text-align:center; padding:16px; color:#b2bec3; font-size:.72rem;
       <div class="g-mission-flag" id="m-flag">🌏</div>
       <p class="g-mission-text">となりの 人と<br><b id="m-country">〇〇</b>の くにの あいさつで<br>あいさつ してみよう</p>
       <div class="g-mission-hint">(れい)<span id="m-greet">-</span> <span class="roma" id="m-roma"></span></div>
-      <div class="app-btn-row">
+      <div class="app-btn-row" id="m-speak-row">
         <button type="button" class="app-big-btn blue sm" id="btn-m-speak" data-say>🔊 おてほんを きく(にんいだよ)</button>
       </div>
       <!-- じぶんの声を ろくおんして おてほん(🔊)と くらべる(マイクが ない 端末では 出ない) -->
@@ -505,8 +507,13 @@ $('btn-back-zukan').addEventListener('click', function(){ sfx('tap'); renderFlag
    6. ミッション
    ============================================================ */
 var missionCountry = null;
-/* じぶんの声を ろくおん → さいせい。おてほんは 国ごとに 言語が ちがうので 上の 🔊 ボタンで きく */
-var missionRec = AppUI.recorder('#rec-mission', { labels:{ play:'▶ じぶんの こえ' } });
+/* じぶんの声を ろくおん → さいせい → おてほん(その国の 言語で 読む)。
+   ろくおんが 使える 端末では 上の 🔊 ボタンは かくす(おてほんが 2つ ならばないように。CSS の :has) */
+var missionRec = AppUI.recorder('#rec-mission', {
+  labels:{ play:'▶ じぶんの こえ', model:'🔊 おてほん' },
+  model: function(){ return missionCountry ? missionCountry.speakText : ''; },
+  lang: function(){ return missionCountry ? missionCountry.lang : ''; }
+});
 function drawMission(){
   var pool = COUNTRIES;
   if(missionCountry && COUNTRIES.length > 1){ pool = COUNTRIES.filter(function(c){ return c.en !== missionCountry.en; }); }

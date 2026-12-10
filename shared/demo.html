@@ -239,6 +239,12 @@
         <div id="peek-render" style="min-width:220px;min-height:120px;border:4px dashed var(--blue);border-radius:18px;display:flex;align-items:center;justify-content:center;background:#f5f6ff;font-weight:800"></div>
         <div class="app-btn-row" style="margin-top:10px"><button type="button" class="app-big-btn sm blue" id="btn-peek2">👀 見る</button></div>
       </div>
+      <div style="text-align:center">
+        <div id="peek-toggle" data-peek-mask="🙈 ms:0(自動で とじない)" style="min-width:220px;min-height:120px;border:4px dashed var(--pink);border-radius:18px;display:flex;align-items:center;justify-content:center;background:#fff5f8">
+          <span style="font-family:var(--app-font-display);font-size:2rem">Kyoto</span>
+        </div>
+        <div class="app-btn-row" style="margin-top:10px"><button type="button" class="app-big-btn sm pink" id="btn-peek3">👀 見る</button></div>
+      </div>
     </div>
   </section>
 
@@ -281,7 +287,7 @@
   <section class="demo-sec" id="sec-cfg">
     <h2>⚙️ AppUI.config(先生用せってい・URL・QR)</h2>
     <p class="demo-note">アプリが「編集できる 語彙リスト」を 宣言すると、URL の <span class="demo-code">#cfg=…</span> から 上書きを 読み、
-      先生用パネル(フッタの ⚙️)で 語の 追加・削除・ならべかえ・絵カード名の 指定が できる。QR は キット内蔵の 生成器。</p>
+      先生用パネル(ヘッダの ⚙️)で 語の 追加・削除・ならべかえ・絵カード名の 指定が できる。QR は キット内蔵の 生成器。</p>
     <div class="app-grid" id="cfg-grid" style="--app-min-col:130px"></div>
     <div class="app-btn-row" style="margin-top:12px"><button type="button" class="app-big-btn sm purple" id="btn-cfg-open">⚙️ パネルを ひらく</button></div>
     <p class="demo-note" id="cfg-state" style="text-align:center"></p>
@@ -493,6 +499,9 @@
   document.getElementById('say-row').appendChild(
     AppUI.sayButton(['How are you?', "I'm fine, thank you."], { className:'app-big-btn sm blue', label:'🔊 2つ つづけて', aria:'会話を きく' }));
   AppUI.sayLines('#say-lines', ["I'm from Japan.", 'I like soccer.', { text:'My birthday is May 5th.', say:'My birthday is May fifth.' }]);
+  // lang: 英語 以外の 言語で 読む(文字列 か 関数)
+  document.getElementById('say-row').appendChild(
+    AppUI.sayButton('Bonjour !', { className:'app-big-btn sm purple', label:'🔊 Bonjour(fr-FR)', aria:'フランス語の あいさつを きく', lang:'fr-FR' }));
 
   // ---- peek ----
   window.__peekA = AppUI.peek({ button:'#btn-peek', target:'#peek-target' });
@@ -501,6 +510,8 @@
     render: function(open){ document.getElementById('peek-render').textContent = open ? '🍎 apple' : '🙈 かくれています'; },
     onOpen: function(){ log('peek open'); }, onClose: function(){ log('peek close'); }
   });
+  // ms:0 … 時間で とじない 切りかえ(👀 見る ⇄ 🙈 かくす)
+  window.__peekC = AppUI.peek({ button:'#btn-peek3', target:'#peek-toggle', ms:0 });
 
   // ---- interview ----
   var who = AppUI.interview('#iv-demo', { placeholder:'Kenta', onChange: function(){
@@ -510,7 +521,7 @@
 
   // ---- recorder ----
   window.__rec = AppUI.recorder('#rec-demo', {
-    model: 'I like soccer.', maxSec: 10,
+    model: 'I like soccer.', lang: 'en-US', maxSec: 10,
     onState: function(s){ document.getElementById('rec-state').textContent = 'state: ' + s; }
   });
 
@@ -522,9 +533,15 @@
   })();
 
   // ---- boardMode ----
-  window.__board = AppUI.boardMode();
-  function paintBoard(){ document.getElementById('board-state').textContent = 'board: ' + (__board.on() ? 'on' : 'off'); }
-  if (__board.button) __board.button.addEventListener('click', paintBoard);
+  // onChange: 切りかえの たびに よばれる(zoom が きいた あと)。px を 測る アプリは ここで 測りなおす
+  window.__boardLog = [];
+  function paintBoard(){
+    var el = document.getElementById('board-state');
+    el.textContent = 'board: ' + (__board.on() ? 'on' : 'off') + ' / AppUI.zoomOf(この行) = ' + AppUI.zoomOf(el) +
+      ' / rectIn(この行, main).width = ' + Math.round(AppUI.rectIn(el, 'main').width) + 'px(CSS px)';
+  }
+  window.__board = AppUI.boardMode({ onChange: function(on){ __boardLog.push(on); paintBoard(); } });
+  window.addEventListener('appui:board', function(e){ log('appui:board ' + e.detail.on); });
   paintBoard();
 
   // ---- config ----
@@ -540,7 +557,16 @@
       colors: { label:'いろ', min:1, max:8, fields:{ hex:'色コード' }, items:[
         { en:'red', img:null, emoji:'🟥', hex:'#e74c3c' },
         { en:'blue', img:null, emoji:'🟦', hex:'#3498db' }
-      ], derive: function(it){ return { hex:'#888888' }; } }
+      ], derive: function(it){ return { hex:'#888888' }; } },
+      // 絵カードを もたない リスト(❓ の サムネイル欄は 出ない)+ 長い 文の らん(multiline)
+      lines: { label:'あいさつの 文', base:['en'], min:1, max:6,
+        fields:{ talk:{ label:'つづきの やりとり(1行に 1文)', multiline:true, max:300, rows:3 } },
+        items:[ { en:'Hello!', talk:"Hi! How are you?\nI'm fine, thank you." } ] },
+      // keepEmpty: 空らん = 空のまま(derive で うめない)
+      things: { label:'もちもの(a / an)', base:['en', 'emoji'], min:1, max:8,
+        fields:{ article:{ label:'a / an(空なら つけない)', keepEmpty:true } },
+        derive: function(it){ return { article: /^[aeiou]/i.test(it.en) ? 'an' : 'a' }; },
+        items:[ { en:'pen', emoji:'🖊️', article:'a' }, { en:'scissors', emoji:'✂️', article:'' } ] }
     }
   });
   (function(){

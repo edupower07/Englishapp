@@ -916,11 +916,16 @@ mainCS.stage.addEventListener('click', function(e){
    6. 天気シーンの演出(粒はすべて .w-scene-fx の中。transform 自由)
    ============================================================ */
 function el(cls){ var e = document.createElement('div'); e.className = cls; return e; }
+/* --fx-w/--fx-h は CSS px。黒板モード(zoom)では getBoundingClientRect が 拡大後の 値なので zoomOf で わる */
+function sizeFx(container){
+  var rect = container.getBoundingClientRect();
+  var z = AppUI.zoomOf(container);
+  container.style.setProperty('--fx-w', ((rect.width / z) || 600) + 'px');
+  container.style.setProperty('--fx-h', ((rect.height / z) || 400) + 'px');
+}
 function buildFx(container, weatherId){
   container.innerHTML = '';
-  var rect = container.getBoundingClientRect();
-  container.style.setProperty('--fx-w', (rect.width || 600) + 'px');
-  container.style.setProperty('--fx-h', (rect.height || 400) + 'px');
+  sizeFx(container);
   if(weatherId === 'sunny'){
     container.appendChild(el('w-sun'));
     container.appendChild(el('w-ray'));
@@ -1364,7 +1369,7 @@ renderAllSlots();
 renderPaletteState();
 renderScene();
 go('mode');
-AppUI.boardMode();
+AppUI.boardMode({ onChange: function(){ sizeFx($('w-scene-fx')); } });
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__weatherState = function(){

@@ -22,11 +22,12 @@ PD_IMAGES = Path(os.environ.get("PD_IMAGES", "/home/user/picturedictionary/image
 # 発話を数える計器。アプリのどのスクリプトより先に入れる
 PROBE = """
 window.__speakLog = [];
+window.__speakLang = [];   // 発話ごとの 言語(u.lang)。__speakLog と 同じ 順
 (function(){
   if(!window.speechSynthesis) { window.speechSynthesis = {}; }
   var s = window.speechSynthesis;
   s.speak = function(u){
-    try { window.__speakLog.push(String(u && u.text || '')); } catch(e){}
+    try { window.__speakLog.push(String(u && u.text || '')); window.__speakLang.push(String(u && u.lang || '')); } catch(e){}
     // 実際には鳴らさない(ヘッドレスで詰まらせない)
   };
   s.cancel = function(){};

@@ -654,6 +654,7 @@ var guideView, guideWalker = { x:START.x, y:START.y, dir:0 };
 var guideProgram = [];
 var guideSecret = null;      /* 建物(あんない役だけが知っている) */
 var guideEyeOpen = false;
+var guidePeek = null;
 var guideRunning = false;
 var guideScore = 0;
 
@@ -687,8 +688,10 @@ function initGuideScreen(){
     drawGuideProgram();
   });
   function say2(t){ say(t); }
-  $('btn-guide-eye').addEventListener('click', function(){
-    guideEyeOpen = !guideEyeOpen; sfx('tap'); renderGuideSecret();
+  /* 🙈 かくす / 👀 見る の 切りかえ(時間では とじない。AppUI.peek の ms:0) */
+  guidePeek = AppUI.peek({
+    button: '#btn-guide-eye', ms: 0, idleLabel: '👀 見る', openLabel: '🙈 かくす', initial: 'none',
+    render: function(open){ guideEyeOpen = open; renderGuideSecret(); }
   });
   $('btn-guide-run').addEventListener('click', runGuideProgram);
   $('btn-guide-clear').addEventListener('click', function(){
@@ -704,7 +707,6 @@ function renderGuideSecret(){
   var body = $('guide-secret-body');
   body.innerHTML = '';
   if(!guideEyeOpen){
-    $('btn-guide-eye').textContent = '👀 見る';
     $('guide-eye-state').textContent = 'かくれています';
     var h = document.createElement('div');
     h.className = 'sch-secret-hidden';
@@ -712,7 +714,6 @@ function renderGuideSecret(){
     body.appendChild(h);
     return;
   }
-  $('btn-guide-eye').textContent = '🙈 かくす';
   $('guide-eye-state').textContent = 'あんない役だけ 見よう';
   var bd = bOf(guideSecret.id);
   var im = document.createElement('span');
@@ -759,7 +760,7 @@ function newGuideSecret(){
   var pool = town.length ? town : DEFAULT_MAP;
   var pick = pool[Math.floor(Math.random() * pool.length)];
   guideSecret = bOf(pick.id);
-  renderGuideSecret();
+  guidePeek.close();
 }
 function runGuideProgram(){
   if(guideRunning) return;
