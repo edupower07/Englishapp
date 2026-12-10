@@ -1014,3 +1014,129 @@ def _(t):
     t.click(".mode-card[data-mode=game]")
     t.eq(t.js("() => BOARD.filter(c => c.type === 'event').map(c => c.event.en)"),
          ["Setsubun", "Children's Day", "Sports Day", "Setsubun", "Children's Day"], "すごろくの 行事マス")
+
+
+
+# ================================================================
+# 5年 マイヒーロー投票&スピーチカード
+# ================================================================
+def g5u8_pick(t, grid, en):
+    t.page.locator(f"#{grid} .pick[data-en=\"{en}\"]").click()
+    t.wait(60)
+
+
+def g5u8_lines(t):
+    return t.js("() => [...document.querySelectorAll('#sp-lines .sp-line')].map(e => e.textContent.replace('🔊', '').trim())")
+
+
+def g5u8_tally(t):
+    return t.js("() => JSON.parse(localStorage.getItem('g5_hero_tally_v1') || 'null')")
+
+
+@scenario("g5_u8: ヒーロー→せいかく・とくい→言ってみる→お手本→集計")
+def _(t):
+    t.open("apps/g5_u8_herospeech.html")
+    t.expect_no_speech("起動")
+    t.eq(t.count("#hero-grid .pick"), 10, "ヒーロー")
+    g5u8_pick(t, "hero-grid", "my mother")
+    t.expect_visible("#scr-traits")
+    t.ok(t.js("() => document.getElementById('btn-make').disabled"), "はじめから すすめる")
+    g5u8_pick(t, "trait-grid", "kind")
+    g5u8_pick(t, "trait-grid", "funny")
+    g5u8_pick(t, "trait-grid", "smart")        # 3つめは 入らない
+    t.eq(t.count("#trait-grid .pick.on"), 2, "せいかくは 2つまで")
+    g5u8_pick(t, "skill-grid", "cooking")
+    g5u8_pick(t, "trait-grid", "funny")        # はずす
+    t.expect_no_speech("えらぶ")
+    t.click("#btn-make")
+    t.expect_visible("#scr-try")
+    t.expect_text("#try-body", "💗")
+    t.expect_text("#try-body", "🍳")
+    t.click(".aud-chip[data-a=h]")
+    t.click("#btn-check")
+    t.expect_visible("#scr-speech")
+    lines = g5u8_lines(t)
+    t.eq(lines, ["Who is your hero?", "My hero is my mother.", "She is kind.", "She is good at cooking.",
+                 "She always helps me.", "Thank you, my hero!"], "スピーチ")
+    t.expect_no_speech("お手本 画面")
+    t.click_say("#sp-lines .sp-line", nth=3, expect="She is good at cooking.")
+    log = t.click_say("#btn-speak-all")
+    t.eq(log, [" ".join(lines)], "ぜんぶ読み上げ")
+    t.eq(g5u8_tally(t), {"traits": {"kind": 1}, "skills": {"cooking": 1}, "count": 1}, "集計")
+    t.check_390()
+    # もういちど → 再確認では 二重に 数えない
+    t.click("#btn-again-try")
+    t.ok(t.text("#retry-mission").startswith("🎯"), "ミッション")
+    t.click("#btn-check")
+    t.eq(g5u8_tally(t)["count"], 1, "二重に 数える")
+    t.click("#btn-back-traits")
+    t.expect_visible("#scr-try")
+    t.click("#btn-back-try")
+    t.expect_visible("#scr-traits")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u8_tally(t)["count"], 2, "えらびなおしたら 数える")
+
+    # 友だち: He/She は confirm で えらぶ(キャンセル=She)
+    t.click("#btn-restart")
+    t.page.once("dialog", lambda d: d.dismiss())
+    g5u8_pick(t, "hero-grid", "a soccer player")
+    g5u8_pick(t, "trait-grid", "brave")
+    g5u8_pick(t, "skill-grid", "running")
+    g5u8_pick(t, "skill-grid", "swimming")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u8_lines(t)[1:5], ["My hero is a soccer player.", "She is brave.", "She is good at running.",
+                              "She is good at swimming."], "She を えらぶ")
+
+    # 集計
+    t.click("#btn-dash")
+    t.expect_visible("#scr-dash")
+    t.expect_text("#dash", "のべ 3人分")      # さいしょから えらびなおした ヒーローも 数える
+    t.eq(t.count("#dash .bar-row"), 16, "グラフの 行")
+    t.ok(t.js("() => document.querySelector('#dash .bar-row .bar-count').textContent") == "2", "kind が 2 で いちばん上")
+    t.ok("undefined" not in t.text("#dash"), "グラフに undefined")
+    t.expect_text("#dash .bar-row", "kind")
+    t.check_390()
+    t.page.once("dialog", lambda d: d.accept())
+    t.click("#btn-reset-dash")
+    t.eq(g5u8_tally(t), {"traits": {}, "skills": {}, "count": 0}, "リセット")
+    t.click("#btn-dash-back")
+    t.expect_visible("#scr-traits")
+    t.expect_no_speech("最後")
+
+
+
+@scenario("g5_u8: 新部品(キットのヘッダ・ろくおん・先生用せってい・黒板・使い方)", mic=True)
+def _(t):
+    t.open("apps/g5_u8_herospeech.html")
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.eq(t.count("header.app-header .app-header-actions #btn-app-help"), 1, "❓ 使い方 ボタン")
+    board_and_help(t, "#btn-app-help", must=("先生用", "ろくおん"))
+    g5u8_pick(t, "hero-grid", "my father")
+    g5u8_pick(t, "trait-grid", "strong")
+    g5u8_pick(t, "skill-grid", "singing")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    log = rec_roundtrip(t, "#rec-speech", n_model=6)
+    t.eq(log[2:4], ["He is strong.", "He is good at singing."], "お手本")
+    t.expect_no_speech("新部品")
+    t.check_390()
+    cfg_open(t, "apps/g5_u8_herospeech.html", "g5_u8_herospeech", {
+        "hero": [["my father"], ["my aunt", "", "👩", "She"], ["a doctor", "doctor.jpg", "🧑‍⚕️"]],
+        "trait": [["kind"], ["honest", "", "😇"]],
+        "skill": [["cooking"], ["math", "math.jpg", "➗"]]})
+    t.eq(t.count("#hero-grid .pick"), 3, "ヒーローの リスト")
+    g5u8_pick(t, "hero-grid", "my aunt")
+    g5u8_pick(t, "trait-grid", "honest")
+    g5u8_pick(t, "skill-grid", "math")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u8_lines(t)[1:4], ["My hero is my aunt.", "She is honest.", "She is good at math."], "足した ことば")
+    t.click("#btn-restart")
+    t.page.once("dialog", lambda d: d.accept())
+    g5u8_pick(t, "hero-grid", "a doctor")
+    t.expect_visible("#scr-traits")
+    t.click("#btn-dash")
+    t.eq(t.count("#dash .bar-row"), 4, "集計は 先生の リストで")
+    t.expect_text("#dash", "honest")
