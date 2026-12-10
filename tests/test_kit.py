@@ -71,6 +71,15 @@ def _(t):
         return [a, c, d, b.textContent];
     }""")
     t.eq(res, [False, True, False, "👀 見る"], "toggle / enabled")
+    # maskClass: アプリの クラス(.masked)を つけはずし
+    res = t.js("""() => {
+        const b = document.createElement('button'), d = document.createElement('div');
+        document.body.append(b, d);
+        const p = AppUI.peek({ button:b, target:d, maskClass:'masked', toggle:true });
+        const a = d.className; b.click(); const c = d.className; p.close();
+        return [a, c, d.className];
+    }""")
+    t.eq(res, ["masked", "", "masked"], "maskClass")
     t.expect_no_speech("peek")
 
 

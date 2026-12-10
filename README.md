@@ -19,8 +19,32 @@ apps/               ← 各アプリ(単一HTMLファイル、全33本+Small Tal
   g6_*.html         ← 6年生向けアプリ(8本)
 shared/             ← 共通デザインキット(app-ui.css / app-ui.js / demo.html)
   img/              ← アプリで使う画像(天気アプリのキャラクターなど)
-tools/              ← アプリ改修の受け入れ検査(check_app.py)
+sw.js               ← オフライン対応の service worker
+docs/KIT_API.md     ← 共通キットの API 手引き(旧コード → 新API の対応表つき)
+tools/              ← アプリ改修の受け入れ検査(check_app.py / pwkit.py)
+tests/              ← アプリごとの操作シナリオのテスト(run.py)
+.github/workflows/  ← PR と main への push で 検査とテストを走らせる CI
 ```
+
+## 共通キット(shared/app-ui.js)の API
+
+くわしい 引数・使用例・旧コードからの 置きかえ表は **[docs/KIT_API.md](docs/KIT_API.md)**。
+動く見本は `shared/demo.html`。
+
+| API | 用途 |
+|---|---|
+| `AppUI.speak / speakSlow / speakQueue` | 読み上げ(声は自動で聞き取りやすいものに) |
+| `AppUI.sfx.*` `confetti` `stars` `celebrate` | 効果音・演出 |
+| `AppUI.cardImg / cardArt` | 絵カード(画像が無ければ絵文字)。`cardArt` に `.cutout`(乗算)/`.keyed`(白ぬき) |
+| `AppUI.help / setupHelp` | 使い方モーダル / ヘッダの「❓ 使い方」ボタンまで1回で |
+| `AppUI.sayButton / sayLines` | 押したときだけ読む 🔊 ボタン / 行ごとの 🔊 つき英文 |
+| `AppUI.peek` | 👀 で4秒だけ見えるお題(2人組の情報差) |
+| `AppUI.interview / romanName` | インタビューの名前らん(名前 + He/She) |
+| `AppUI.recorder` | じぶんの声を録音→再生→お手本と聞きくらべ(端末のメモリ内だけ) |
+| `AppUI.whiteOut` | 絵カードの白い紙だけをすかす SVG フィルタ |
+| `AppUI.boardMode` | 電子黒板モード(文字・カードを大きく) |
+| `AppUI.config / codec / qr / qrSvg` | 先生用せってい(語彙の差しかえ → URL と QR で配布) |
+| `AppUI.store / shuffle / pick / countdown` | 保存・乱数・タイマー |
 
 ## アプリ改修の受け入れ検査
 
@@ -35,11 +59,17 @@ tools/              ← アプリ改修の受け入れ検査(check_app.py)
 これを機械的に確かめるスクリプトが `tools/check_app.py` です。
 
 ```bash
-python3 -m http.server 8000 &            # リポジトリのルートで
-pip install playwright                   # 初回のみ
-python3 tools/check_app.py apps/g6_u1_profile.html    # 引数なしなら g5_*.html 全部
-python3 tools/check_app.py apps/g6_*.html             # まとめて検査することもできます
+pip install playwright && python3 -m playwright install chromium   # 初回のみ
+python3 tools/check_app.py                            # 引数なしなら apps/*.html 全部(4並列で 約1分)
+python3 tools/check_app.py apps/g6_u1_profile.html    # 1本だけ
+python3 tools/check_app.py -q apps/g6_*.html          # まとめて・合格項目は 表示しない
+python3 tests/run.py                                  # 操作シナリオのテスト(約1分半)
+python3 tests/run.py -k g6_u1                         # 名前で しぼる
 ```
+
+- 静的サーバは 自動で 立ちます(8000番で 動いていれば それを使います。`BASE_URL` で指定も可)。
+- ブラウザは Playwright の既定 → `/opt/pw-browsers/` → `~/.cache/ms-playwright/` の順に さがします。`CHROME_PATH` で指定も可。
+- 絵カードは、`/home/user/picturedictionary/images/`(`PD_IMAGES` で変更可)が あればテストで使い、無ければ絵文字フォールバックで検査します(CI はこちら)。
 
 検査するのは次の13項目です。
 
@@ -57,6 +87,8 @@ python3 tools/check_app.py apps/g6_*.html             # まとめて検査する
 12. 390px幅で横スクロールしない
 13. JSエラーが出ていない
 
+先生用せってい(`AppUI.config`)の操作子には キットが `data-teacher` を付け、検査では押しません(子どもの操作ではないため)。
+
 「押したときだけ鳴る」操作子には `data-say` 属性を付けてください(🔊 の文字がある要素は自動で除外されます)。この印が無い要素が発話すると不合格になります。かるたの読み上げのように、音が出ること自体がその活動の中心である操作子にも `data-say` を付けます。
 
 ### 2人組の やりとりの 作り方
@@ -66,6 +98,31 @@ python3 tools/check_app.py apps/g6_*.html             # まとめて検査する
 もう1つの型が**インタビュー**です。相手にしか答えられない質問をして、答えを絵カードで記録します。アプリは答えを持っていないので、たずねないと埋まりません(`g6_u2` `g6_u4` `g6_u6` `g6_u8`)。
 
 アプリ一覧の表示は `index.html` 冒頭の `APPS` 配列で管理しています。アプリを追加したら `status: "live"` と `file` を設定してください。
+
+## テスト(tests/)
+
+`tests/test_*.py` に `@scenario("名前")` を付けた関数を書くと `tests/run.py` が走らせます。
+`t.click_say(sel, expect="Hello")`(🔊 で期待どおり読むか)、`t.expect_no_speech()`(勝手に読んでいないか)、
+`t.check_390()`(390px で横スクロールしないか)などの道具は `tests/harness.py` にあります。
+JSエラーは自動で集め、最後に 0件か確かめます。
+
+## オフライン対応(sw.js)
+
+一度ひらいたアプリ・shared・絵カードは端末にためられ、ネットが切れても ひらけます
+(ためたものを すぐ出し、うらで新しいものを取りにいく方式)。
+
+**更新の手順**
+
+1. アプリや shared/ を直して公開するときは、`sw.js` の `VERSION` を1つ上げる(`'v1'` → `'v2'`)。古い入れ物は自動で消えます。
+   上げ忘れても、次にひらいたときには うらで取ってきた新しい版になります(1回おくれる)。
+2. アプリを足したら `sw.js` の `PRECACHE` にパスを足す(足りないと `tests/test_kit.py` が失敗します)。
+3. 絵カードは `englishapp-img-v1` という別の入れ物で、VERSION を上げても消えません。
+
+## 先生用せってい(ことばの差しかえ)
+
+`AppUI.config` に対応したアプリ(いまは `g6_u1` `g6_u2`)は、フッタの下の「⚙️ 先生用」から
+ことばを ふやす・へらす・ならべかえる・絵カード名を指定する ことができ、「URLとQRをつくる」で
+子どもの端末に配れます。せっていは URL(`#cfg=…`)の中にだけ入り、どこにも送信しません。
 
 ## 公開方法(GitHub Pages)
 

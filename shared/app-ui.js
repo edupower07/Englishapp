@@ -650,6 +650,7 @@
          button: '#btn-peek',            // 👀 ボタン
          render: function(open){ ... },  // 見せる/かくす を 自分で かく(どちらか)
          target: '#quiz-target',         // または この要素に .app-peek-masked を つけはずし
+         maskClass: 'masked',            // target に つけはずしする クラスを アプリの ものに する とき
          ms: 4000,
          idleLabel: '👀 見る', openLabel: '👀 見ています…',
          toggle: false,                  // true なら 見えている間に もう一度 おすと すぐ かくす
@@ -666,10 +667,11 @@
     var openLb = opts.openLabel || (opts.toggle ? '🙈 かくす' : '👀 見ています…');
     var timer = null, isOpen = false;
     function setLabel(t) { if (btn) btn.textContent = t; }
+    var maskClass = opts.maskClass || 'app-peek-masked';
     function paint(open) {
       if (target) {
-        target.classList.add('app-peek-target');
-        target.classList.toggle('app-peek-masked', !open);
+        if (!opts.maskClass) target.classList.add('app-peek-target');
+        target.classList.toggle(maskClass, !open);
       }
       if (typeof opts.render === 'function') opts.render(open);
     }
