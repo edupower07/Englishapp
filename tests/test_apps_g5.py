@@ -276,3 +276,140 @@ def _(t):
     t.wait(120)
     t.click_say("#btn-bc-want", expect="I want a book for my birthday.")
     t.check_390()
+
+
+
+# ================================================================
+# 5年 将来の夢マッチング
+# ================================================================
+def g5u3_dream(t, job="vet", subject="science"):
+    t.open("apps/g5_u3_dreams.html")
+    t.expect_no_speech("起動")
+    t.click("#mode-match")
+    t.click_say("#btn-ask-be", expect="What do you want to be?")
+    t.page.locator("#job-grid .pick", has=t.page.locator(f".plabel:text-is('{job}')")).click()
+    t.wait(120)
+    t.expect_visible("#scr-subject")
+    t.click_say("#btn-ask-study", expect="What do you want to study?")
+    t.page.locator("#subject-grid .pick", has=t.page.locator(f".plabel:text-is('{subject}')")).click()
+    t.wait(120)
+    t.expect_visible("#scr-try")
+    t.expect_no_speech("えらぶ")
+    t.click("#btn-check")
+    t.expect_visible("#scr-done")
+
+
+@scenario("g5_u3: 夢をつくる→ヒントクイズ→ひとりクイズ")
+def _(t):
+    g5u3_dream(t, "astronaut", "math")
+    t.expect_text("#dc-study", "I want to study math.")
+    t.expect_text("#dc-be", "I want to be an astronaut.")
+    t.expect_no_speech("できあがり")
+    t.click_say("#btn-say-be", expect="I want to be an astronaut.")
+    t.click_say("#btn-say-study", expect="I want to study math.")
+    t.check_390()
+    t.click("#btn-redo")
+    t.expect_visible("#scr-job")
+    # ⭐ おすすめ(doctor → science)
+    t.page.locator("#job-grid .pick", has=t.page.locator(".plabel:text-is('doctor')")).click()
+    t.wait(120)
+    t.eq(t.js("() => [...document.querySelectorAll('#subject-grid .pick.hint .plabel')].map(e => e.textContent)"),
+         ["science"], "おすすめ")
+    t.eq(t.count("#subject-grid .pick"), 10, "教科の 数")
+    t.click("#btn-back-job")
+    t.expect_visible("#scr-job")
+
+    # ヒントクイズ(2人)
+    t.click("#btn-home")
+    t.click("#mode-pair")
+    t.ok(t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "お題が 見えている")
+    t.click("#btn-peek")
+    t.ok(not t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "👀 で 見えない")
+    t.expect_text("#btn-peek", "🙈 かくす")
+    t.click("#btn-peek")
+    t.ok(t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "🙈 で かくれない")
+    t.click("#btn-peek")
+    t.wait(4300)
+    t.ok(t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "4秒で かくれない")
+    t.expect_text("#btn-peek", "👀 見る")
+    target = t.js("() => pTarget.en")
+    t.eq(t.count("#p-opts .pick"), 6, "せんたくし")
+    t.page.locator("#p-opts .pick", has=t.page.locator(f".plabel:text-is('{target}')")).click()
+    t.wait(120)
+    t.expect_text("#p-msg", target + ".")
+    t.eq(t.text("#p-ok"), "1", "せいかい")
+    t.ok(not t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "こたえの あとは 見える")
+    t.click("#btn-peek")   # こたえの あとは 何もしない
+    t.ok(not t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "こたえの あとに かくれる")
+    t.click("#btn-p-next")
+    t.ok(t.js("() => document.getElementById('p-secret').classList.contains('masked')"), "つぎの お題が 見えている")
+    wrong = t.js("() => [...document.querySelectorAll('#p-opts .plabel')].map(e => e.textContent).find(x => x !== pTarget.en)")
+    t.page.locator("#p-opts .pick", has=t.page.locator(f".plabel:text-is('{wrong}')")).click()
+    t.wait(120)
+    t.expect_text("#p-msg", "こたえは")
+    t.eq(t.text("#p-total"), "2", "出した問題")
+    t.check_390()
+    t.expect_no_speech("ヒントクイズ")
+
+    # ひとりクイズ 5問
+    t.click("#btn-home")
+    t.click("#mode-quiz")
+    t.expect_no_speech("クイズ")
+    for i in range(5):
+        t.eq(t.text("#q-progress"), str(i + 1), "だい○問")
+        subj = t.js("() => quiz.qs[quiz.idx].related[0]")
+        t.click_say("#btn-q-say", expect=f"I want to study {subj.rstrip('.')}.")
+        ans = t.js("() => quiz.qs[quiz.idx].en")
+        t.eq(t.count("#q-opts .pick"), 4, "せんたくし")
+        if i == 0:
+            other = t.js("() => [...document.querySelectorAll('#q-opts .plabel')].map(e => e.textContent).find(x => x !== quiz.qs[quiz.idx].en)")
+            t.page.locator("#q-opts .pick", has=t.page.locator(f".plabel:text-is('{other}')")).click()
+            t.expect_text("#q-msg", "ちがう")
+        t.page.locator("#q-opts .pick", has=t.page.locator(f".plabel:text-is('{ans}')")).click()
+        t.page.wait_for_timeout(1600)
+    t.expect_text("#q-line", "パーフェクト")
+    t.expect_text("#q-hint", "5問中 5問")
+    t.expect_no_speech("最後")
+
+
+
+@scenario("g5_u3: 新部品(ろくおん・先生用せってい・黒板・使い方・P.E.の 絵)", mic=True)
+def _(t):
+    import pwkit
+    g5u3_dream(t, "soccer player", "P.E.")
+    log = rec_roundtrip(t, "#rec-dream", n_model=2)
+    t.eq(log, ["I want to study P.E.", "I want to be a soccer player."], "お手本")
+    board_and_help(t, "#btn-help", must=("先生用", "ろくおん"))
+    t.eq(t.count("#btn-app-help"), 0, "使い方ボタンが 2つ")
+    t.expect_no_speech("新部品")
+    # P.E. は 絵カード PE.jpg
+    t.click("#btn-redo")
+    t.page.locator("#job-grid .pick", has=t.page.locator(".plabel:text-is('cook')")).click()
+    t.wait(400)
+    pe = t.page.locator("#subject-grid .pick", has=t.page.locator(".plabel:text-is('P.E.')"))
+    src = pe.locator("img").first.get_attribute("src") if pe.locator("img").count() else ""
+    t.ok("PE.jpg" in (src or ""), f"P.E. の 絵カード名: {src}")
+    if pwkit.has_local_images():
+        t.ok(t.js("() => [...document.querySelectorAll('#subject-grid img')].some(i => /PE\\.jpg/.test(i.src) && i.naturalWidth > 0)"),
+             "PE.jpg が 出ない")
+    # 先生用せってい: 職業を 4つに(1つは 先生が 足した ことば)
+    cfg_open(t, "apps/g5_u3_dreams.html", "g5_u3_dreams", {
+        "job": [["teacher"], ["doctor"], ["cook"], ["engineer", "", "🛠️", "", "science, math", "ものを つくる しくみを 考えるよ"]]})
+    t.click("#mode-match")
+    t.eq(t.js("() => [...document.querySelectorAll('#job-grid .plabel')].map(e => e.textContent)"),
+         ["teacher", "doctor", "cook", "engineer"], "職業の リスト")
+    t.page.locator("#job-grid .pick", has=t.page.locator(".plabel:text-is('engineer')")).click()
+    t.wait(120)
+    t.eq(t.js("() => [...document.querySelectorAll('#subject-grid .pick.hint .plabel')].map(e => e.textContent)"),
+         ["math", "science"], "足した 職業の おすすめ")
+    t.page.locator("#subject-grid .pick", has=t.page.locator(".plabel:text-is('math')")).click()
+    t.wait(120)
+    t.click("#btn-check")
+    t.expect_text("#dc-be", "I want to be an engineer.")
+    t.click("#btn-home")
+    t.click("#mode-quiz")
+    t.eq(t.count("#q-opts .pick") >= 1, True, "クイズが 出ない")
+    t.click("#btn-home")
+    t.click("#mode-pair")
+    t.eq(t.count("#p-opts .pick"), 4, "ヒントクイズの せんたくし")
+    t.check_390()
