@@ -244,6 +244,8 @@ main{max-width:960px;margin:0 auto;padding:16px 16px 72px}
           <div class="pc-lines" id="pc-lines"></div>
         </div>
       </div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-model"></div>
       <div class="app-btn-row" style="margin-top:18px">
         <button type="button" class="app-big-btn blue" id="btn-say-all">🔊 ぜんぶ きく</button>
         <button type="button" class="app-big-btn green" id="btn-again">🔁 もういちど 言ってみる</button>
@@ -305,9 +307,8 @@ main{max-width:960px;margin:0 auto;padding:16px 16px 72px}
 "use strict";
 const $ = id => document.getElementById(id);
 function sfx(n){ try{ if(window.AppUI && AppUI.sfx && AppUI.sfx[n]) AppUI.sfx[n](); }catch(e){} }
-/* 発話は 🔊 か data-say の操作子からだけ。画面が変わっただけでは呼ばない。 */
-function say(text){ try{ if(window.AppUI && AppUI.speak) AppUI.speak(text); }catch(e){} }
-function sayLines(lines){ try{ if(window.AppUI && AppUI.speakQueue) AppUI.speakQueue(lines); }catch(e){} }
+/* 発話は 🔊 か data-say の操作子からだけ(AppUI.sayButton / sayLines / speakQueue)。
+   画面が変わっただけでは よばない。 */
 function art(imgFile, emoji){
   if(window.AppUI && AppUI.cardArt){
     const el = AppUI.cardArt(imgFile, emoji);
@@ -320,10 +321,15 @@ function art(imgFile, emoji){
 }
 
 /* ============================================================
-   データ(先生へ: ここを書きかえると 選択肢を 変えられます)
+   データ(先生へ: 下の リストは フッタの「⚙️ 先生用」から
+   ことばを ふやしたり へらしたり できます。URL と QR で くばれます)
    ============================================================ */
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const COUNTRIES = [
+const CFG = AppUI.config({
+  id: "g6_u1_profile",
+  title: "自己紹介プロフィールカード",
+  lists: {
+    countries: { label: "出身・行ってみたい国", min: 2, max: 24, items: [
   { en:"Japan",     img:"Japan.jpg",     emoji:"🇯🇵" },
   { en:"America",   img:"America.jpg",   emoji:"🇺🇸" },
   { en:"Australia", img:"Australia.jpg", emoji:"🇦🇺" },
@@ -336,8 +342,8 @@ const COUNTRIES = [
   { en:"Canada",    img:"Canada.jpg",    emoji:"🇨🇦" },
   { en:"Egypt",     img:"Egypt.jpg",     emoji:"🇪🇬" },
   { en:"Kenya",     img:"Kenya.jpg",     emoji:"🇰🇪" }
-];
-const ANIMALS = [
+    ]},
+    animals: { label: "すきな どうぶつ", min: 2, max: 24, items: [
   { en:"dogs",     img:"dog.jpg",     emoji:"🐶" },
   { en:"cats",     img:"cat.jpg",     emoji:"🐱" },
   { en:"rabbits",  img:"rabbit.jpg",  emoji:"🐰" },
@@ -346,8 +352,8 @@ const ANIMALS = [
   { en:"dolphins", img:"dolphin.jpg", emoji:"🐬" },
   { en:"penguins", img:"penguin.jpg", emoji:"🐧" },
   { en:"koalas",   img:"koala.jpg",   emoji:"🐨" }
-];
-const LIKES = [
+    ]},
+    likes: { label: "すきな もの・こと", min: 2, max: 30, items: [
   { en:"soccer",       img:"soccer.jpg",              emoji:"⚽" },
   { en:"baseball",     img:"baseball.jpg",            emoji:"⚾" },
   { en:"basketball",   img:"basketball.jpg",          emoji:"🏀" },
@@ -362,8 +368,18 @@ const LIKES = [
   { en:"pizza",        img:"pizza.jpg",               emoji:"🍕" },
   { en:"sushi",        img:"sushi.jpg",               emoji:"🍣" },
   { en:"ice cream",    img:"ice cream.jpg",           emoji:"🍦" }
-];
-const byEn = (list, en) => list.filter(x => x.en === en)[0] || null;
+    ]}
+  }
+});
+const COUNTRIES = CFG.list("countries");
+const ANIMALS = CFG.list("animals");
+const LIKES = CFG.list("likes");
+/* 「だれの カード?」の 8人は さいしょの ことばで 組んであるので、
+   先生が その語を けしても 絵が 出るように さいしょの リストも さがす。 */
+const ALL_ITEMS = [].concat(COUNTRIES, ANIMALS, LIKES,
+  CFG.defaults("countries"), CFG.defaults("animals"), CFG.defaults("likes"));
+const byEn = (list, en) => list.filter(x => x.en === en)[0]
+  || ALL_ITEMS.filter(x => x.en === en)[0] || { en, img:null, emoji:"❓" };
 
 /* だれの カード？ に出てくる 8人。
    どの しつもんも 1回では しぼりきれないように、
@@ -509,10 +525,7 @@ function buildTry(){
       a.appendChild(t);
     }
 
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "しつもんを きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); say(r.q); });
+    const btn = AppUI.sayButton(r.q, { className:"say", aria:"しつもんを きく 🔊" });
 
     line.appendChild(q); line.appendChild(a); line.appendChild(btn);
     box.appendChild(line);
@@ -543,21 +556,12 @@ function buildCard(){
     w.appendChild(c);
     arts.appendChild(w);
   });
-  const box = $("pc-lines");
-  box.innerHTML = "";
-  cardLines().forEach(t => {
-    const line = document.createElement("div"); line.className = "pc-line";
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "この文を きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); say(t); });
-    const tx = document.createElement("span"); tx.className = "txt"; tx.textContent = t;
-    line.appendChild(btn); line.appendChild(tx);
-    box.appendChild(line);
-  });
+  AppUI.sayLines("#pc-lines", cardLines(), { lineClass:"pc-line", btnClass:"say", textClass:"txt" });
 }
 $("btn-check").addEventListener("click", () => { sfx("pop"); buildCard(); show("model"); });
-$("btn-say-all").addEventListener("click", () => { sfx("tap"); sayLines(cardLines()); });
+$("btn-say-all").addEventListener("click", () => { sfx("tap"); AppUI.speakQueue(cardLines()); });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-model", { model: () => cardLines() });
 $("btn-print").addEventListener("click", () => window.print());
 $("btn-back-make2").addEventListener("click", () => { sfx("tap"); show("make"); });
 
@@ -582,8 +586,7 @@ $("btn-again").addEventListener("click", () => {
    1台を 2人で のぞきこむ前提。お題は ふだん かくしておき、
    👀 を おしたときだけ 4秒 見えて、また かくれる。
    ============================================================ */
-const PEEK_MS = 4000;
-let secret = null, peekTimer = null, solved = false;
+let secret = null, solved = false, peekCtl = null;
 let scTotal = 0, scOk = 0, scCombo = 0;
 
 function friendLines(f){
@@ -601,11 +604,8 @@ function buildQBank(){
   QUESTIONS.forEach(q => {
     const line = document.createElement("div"); line.className = "qline";
     const tx = document.createElement("span"); tx.className = "txt"; tx.textContent = q;
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "しつもんを きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); say(q); });
-    line.appendChild(tx); line.appendChild(btn);
+    line.appendChild(tx);
+    line.appendChild(AppUI.sayButton(q, { className:"say", aria:"しつもんを きく 🔊" }));
     box.appendChild(line);
   });
 }
@@ -665,21 +665,14 @@ function drawSecret(revealed){
   });
   box.appendChild(wrap);
 }
-function maskNow(){
-  clearTimeout(peekTimer);
-  $("btn-peek").textContent = "👀 見る";
-  if($("scr-guess")) drawSecret(solved);
-}
-$("btn-peek").addEventListener("click", () => {
-  if(!secret) return;
-  sfx("tap");
-  clearTimeout(peekTimer);
-  drawSecret(true);
-  $("btn-peek").textContent = "👀 見ています…";
-  peekTimer = setTimeout(maskNow, PEEK_MS);
+/* 👀 を おすと 4秒だけ 見えて、また かくれる(あてたあとは 見えたまま) */
+peekCtl = AppUI.peek({
+  button: "#btn-peek",
+  enabled: () => !!secret,
+  render: open => drawSecret(open || solved)
 });
+function maskNow(){ peekCtl.close(); }
 function nextSecret(){
-  clearTimeout(peekTimer);
   const pool = FRIENDS.filter(f => f !== secret);
   secret = (window.AppUI && AppUI.pick) ? AppUI.pick(pool)
          : pool[Math.floor(Math.random() * pool.length)];
@@ -689,8 +682,7 @@ function nextSecret(){
   $("guess-judge").textContent = ""; $("guess-judge").className = "judge";
   $("guess-after").classList.add("app-hidden");
   document.querySelectorAll("#friends .friend").forEach(x => x.classList.remove("ok", "ng"));
-  $("btn-peek").textContent = "👀 見る";
-  drawSecret(false);
+  peekCtl.close();
 }
 $("btn-next").addEventListener("click", () => { sfx("pop"); nextSecret(); });
 function answer(f, btn){
@@ -702,8 +694,7 @@ function answer(f, btn){
     btn.classList.add("ok");
     btn.classList.add("app-anim-pop");
     sfx("correct");
-    clearTimeout(peekTimer);
-    drawSecret(true);
+    peekCtl.close();   // solved なので 見えたまま
     $("guess-judge").textContent = "せいかい！ It's " + f.name + "!";
     $("guess-judge").className = "judge ok";
     $("guess-after").classList.remove("app-hidden");
@@ -725,7 +716,7 @@ function answer(f, btn){
 }
 $("btn-guess-say").addEventListener("click", () => {
   if(!secret) return;
-  sfx("tap"); sayLines(friendLines(secret));
+  sfx("tap"); AppUI.speakQueue(friendLines(secret));
 });
 function drawScore(){
   $("sc-total").textContent = String(scTotal);
@@ -760,19 +751,19 @@ const HELP = `
   「だれの カード？」の 8人は、<b>どの しつもんも 1回では しぼりきれない</b>ように
   国・たん生日・どうぶつ・すきなものが 2人ずつ 重なるよう 組んであります。
   1つ たずねると 2人に しぼれるので、<b>2つ以上 たずねる</b> 必要が 生まれます。<br>
-  入力した 名前や たん生日は どこにも 送信されません。
+  入力した 名前や たん生日は どこにも 送信されません。<br>
+  フッタの「⚙️ 先生用」で 国・どうぶつ・すきなものの ことばを かえ、URL と QR で くばれます。
+  ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
+  お手本の 画面の 🎙 ろくおん は 端末の 中だけで つかい、どこにも 送りません。
 </div>`;
-$("btn-help").addEventListener("click", () => {
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
 
 /* ============================================================
    起動(音も 発話も しない)
    ============================================================ */
+AppUI.boardMode();
 buildQBank();
 buildFriends();
-drawSecret(false);
 drawScore();
 update();
 show("home");
