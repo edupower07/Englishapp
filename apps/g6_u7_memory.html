@@ -127,6 +127,16 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
   body{background:#fff}
   .album-page{box-shadow:none}
 }
+
+/* ---- 絵カードのチップ(大きく) ---- */
+.chips.art-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.chips.art-chips .chip{
+  display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:18px;padding:10px 6px;
+  border:5px solid transparent;background:#fff;box-shadow:var(--shadow);
+}
+.chips.art-chips .chip .art{width:100%;max-width:118px}
+.chips.art-chips .chip .clabel{font-family:'Fredoka One',cursive;font-size:.98rem;color:#2d3436;line-height:1.2}
+.chips.art-chips .chip.on{background:#effdf7;border-color:var(--green);color:#2d3436}
 </style>
 </head>
 <body>
@@ -195,6 +205,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
         <div class="ap-note">印刷したら、写真やイラストをここに貼ってもいいね</div>
       </div>
     </div>
+    <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-page"></div>
     <div class="actions">
       <button class="big-btn" id="btn-speak-all">🔊 ぜんぶ読み上げ</button>
       <button class="big-btn" id="btn-again-try" style="background:var(--green)">🔁 もういちど言ってみよう</button>
@@ -268,7 +280,13 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
 // ============================================================
 const IMG_BASE = "https://edupower07.github.io/PictureDictionary/images/";
 
-const EVENTS = [
+/* ことばの リストは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   先生が 足した ことばの 完成文(t)は 自動で つきます。 */
+const CFG = AppUI.config({
+  id: "g6_u7_memory",
+  title: "ベストメモリーアルバム",
+  lists: {
+    event: { label: "行事(My best memory is 〜.)", min: 2, max: 16, items: [
   { en:"the sports day",       img:"sports day.jpg",          emoji:"🏃" },
   { en:"the school trip",      img:"school trip.jpg",         emoji:"🚄" },
   { en:"the music festival",   img:"music festival.jpg",      emoji:"🎵" },
@@ -278,35 +296,44 @@ const EVENTS = [
   { en:"the drama festival",   img:"drama festival.jpg",      emoji:"🎭" },
   { en:"the camping trip",     img:"camping trip.jpg",        emoji:"⛺" },
   { en:"the volunteer day",    img:"volunteer day.jpg",       emoji:"🤝" },
-  { en:"the graduation ceremony", img:"graduation ceremony.jpg", emoji:"🎓" },
-];
-// label: チップに出す短い英語(選択時は単語の音声のみ)。t: モデル確認でだけ使う完成文
-const PLACES = [
-  { label:"Kyoto",           emoji:"🏯", t:"We went to Kyoto." },
-  { label:"Tokyo",           emoji:"🗼", t:"We went to Tokyo." },
-  { label:"the mountains",   emoji:"⛰️", t:"We went to the mountains." },
-  { label:"the sea",         emoji:"🌊", t:"We went to the sea." },
-  { label:"the museum",      emoji:"🏛️", t:"We went to the museum." },
-  { label:"the gym",         emoji:"🏋️", t:"We went to the gym." },
-  { label:"the schoolyard",  emoji:"🏫", t:"We went to the schoolyard." },
-];
-const DIDS = [
-  { label:"saw old temples",       emoji:"🏯", t:"We saw old temples." },
-  { label:"saw beautiful views",   emoji:"🌄", t:"We saw beautiful views." },
-  { label:"ate delicious food",    emoji:"🍜", t:"We ate delicious food." },
-  { label:"ate lunch together",    emoji:"🍱", t:"We ate lunch together." },
-  { label:"enjoyed singing",       emoji:"🎤", t:"We enjoyed singing." },
-  { label:"enjoyed dancing",       emoji:"💃", t:"We enjoyed dancing." },
-  { label:"enjoyed running",       emoji:"🏃", t:"We enjoyed running." },
-  { label:"played games together", emoji:"🎮", t:"We played games together." },
-];
-const FEELS = [
-  { label:"fun",        emoji:"😄", t:"It was fun!" },
-  { label:"exciting",   emoji:"🤩", t:"It was exciting!" },
-  { label:"great",      emoji:"👍", t:"It was great!" },
-  { label:"wonderful",  emoji:"✨", t:"It was wonderful!" },
-  { label:"delicious",  emoji:"😋", t:"It was delicious!" },
-];
+  { en:"the graduation ceremony", img:"graduation ceremony.jpg", emoji:"🎓" }
+    ]},
+    place: { label: "行ったところ(We went to 〜.)", min: 2, max: 14, derive: it => ({ t: `We went to ${it.en}.` }), items: [
+  { en:"Kyoto",           img:null,            emoji:"🏯", t:"We went to Kyoto." },
+  { en:"Tokyo",           img:null,            emoji:"🗼", t:"We went to Tokyo." },
+  { en:"the mountains",   img:"mountain.jpg",  emoji:"⛰️", t:"We went to the mountains." },
+  { en:"the sea",         img:"sea.jpg",       emoji:"🌊", t:"We went to the sea." },
+  { en:"the museum",      img:"museum.jpg",    emoji:"🏛️", t:"We went to the museum." },
+  { en:"the gym",         img:"gym.jpg",       emoji:"🏋️", t:"We went to the gym." },
+  { en:"the schoolyard",  img:"playground.jpg", emoji:"🏫", t:"We went to the schoolyard." }
+    ]},
+    did: { label: "したこと(We 〜.)", min: 2, max: 16, derive: it => ({ t: `We ${it.en}.` }), items: [
+  { en:"saw old temples",       img:"temple.jpg",    emoji:"🏯", t:"We saw old temples." },
+  { en:"saw beautiful views",   img:null,            emoji:"🌄", t:"We saw beautiful views." },
+  { en:"ate delicious food",    img:null,            emoji:"🍜", t:"We ate delicious food." },
+  { en:"ate lunch together",    img:"eat lunch.jpg", emoji:"🍱", t:"We ate lunch together." },
+  { en:"enjoyed singing",       img:"singing.jpg",   emoji:"🎤", t:"We enjoyed singing." },
+  { en:"enjoyed dancing",       img:"dancing.jpg",   emoji:"💃", t:"We enjoyed dancing." },
+  { en:"enjoyed running",       img:"running.jpg",   emoji:"🏃", t:"We enjoyed running." },
+  { en:"played games together", img:null,            emoji:"🎮", t:"We played games together." }
+    ]},
+    feel: { label: "どうだった?(It was 〜!)", min: 2, max: 10, derive: it => ({ t: `It was ${it.en}!` }), items: [
+  { en:"fun",        img:"fun.jpg",        emoji:"😄", t:"It was fun!" },
+  { en:"exciting",   img:"exciting.jpg",   emoji:"🤩", t:"It was exciting!" },
+  { en:"great",      img:"great.jpg",      emoji:"👍", t:"It was great!" },
+  { en:"wonderful",  img:"wonderful.jpg",  emoji:"✨", t:"It was wonderful!" },
+  { en:"delicious",  img:"delicious.jpg",  emoji:"😋", t:"It was delicious!" }
+    ]}
+  }
+});
+const EVENTS = CFG.list("event");
+/* アルバムに のこった 行事が 先生の リストから きえていても 絵を 出せる ように、さいしょの 行事も さがす */
+const ALL_EVENTS = EVENTS.concat(CFG.defaults("event").filter(d => !EVENTS.some(e => e.en === d.en)));
+/* チップは label(英語)・emoji・img・t(完成文)。リストは config の en を label に */
+const toChip = it => ({ label: it.en, emoji: it.emoji, img: it.img || null, t: it.t });
+const PLACES = CFG.list("place").map(toChip);
+const DIDS = CFG.list("did").map(toChip);
+const FEELS = CFG.list("feel").map(toChip);
 const STORAGE_KEY = "g6_memory_album_v1";
 
 // ============================================================
@@ -336,9 +363,13 @@ function show(id){
   window.scrollTo(0, 0);
 }
 function saveAlbum(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(album)); }catch(e){} }
+/* 先生が ふやした ことばに 記号が 入っても HTML が こわれない ように */
+const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const escJ = s => String(s == null ? "" : s).replace(/[&<>"'`\\]/g, "");
 function eventVisual(ev){
-  return `<img src="${IMG_BASE + encodeURIComponent(ev.img)}" alt="${ev.en}"
-    onerror="this.outerHTML='<span class=&quot;ape&quot;>${ev.emoji}</span>'">`;
+  if(!ev.img) return `<span class="ape">${escH(ev.emoji)}</span>`;
+  return `<img src="${IMG_BASE + encodeURIComponent(ev.img)}" alt="${escH(ev.en)}"
+    onerror="this.outerHTML='<span class=&quot;ape&quot;>${escJ(ev.emoji)}</span>'">`;
 }
 
 // ============================================================
@@ -346,9 +377,11 @@ function eventVisual(ev){
 // ============================================================
 $("event-grid").innerHTML = EVENTS.map((ev,i) => `
   <div class="pick" data-i="${i}">
-    <div class="pimg"><img src="${IMG_BASE + encodeURIComponent(ev.img)}" alt="${ev.en}"
-      onerror="this.outerHTML='<span class=&quot;pemoji&quot;>${ev.emoji}</span>'"></div>
-    <div class="plabel">${ev.en}</div>
+    <div class="pimg">${ev.img
+      ? `<img src="${IMG_BASE + encodeURIComponent(ev.img)}" alt="${escH(ev.en)}"
+      onerror="this.outerHTML='<span class=&quot;pemoji&quot;>${escJ(ev.emoji)}</span>'">`
+      : `<span class="pemoji">${escH(ev.emoji)}</span>`}</div>
+    <div class="plabel">${escH(ev.en)}</div>
   </div>`).join("");
 $("event-grid").addEventListener("click", e => {
   const el = e.target.closest(".pick"); if(!el) return;
@@ -365,9 +398,24 @@ $("event-grid").addEventListener("click", e => {
 // ============================================================
 // STEP2 くわしく(チップは英語の短い語のみ。選択音声も単語のみ)
 // ============================================================
+function art(imgFile, emoji){
+  const el = AppUI.cardArt(imgFile, emoji);
+  el.classList.add("art");
+  return el;
+}
 function buildChips(elId, list, key){
   const el = $(elId);
-  el.innerHTML = list.map((item,i) => `<button class="chip" data-i="${i}">${item.emoji} ${item.label}</button>`).join("");
+  el.classList.add("art-chips");
+  el.innerHTML = "";
+  list.forEach((item, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.dataset.i = String(i);
+    b.appendChild(art(item.img, item.emoji));
+    const lb = document.createElement("span");
+    lb.className = "clabel"; lb.textContent = item.label;
+    b.appendChild(lb);
+    el.appendChild(b);
+  });
   el.onclick = e => {
     const b = e.target.closest(".chip"); if(!b) return;
     sel[key] = list[+b.dataset.i];
@@ -430,6 +478,8 @@ document.addEventListener("click", e => {
   const line = e.target.closest(".ap-line"); if(line) speak(line.dataset.t);
 });
 $("btn-speak-all").addEventListener("click", () => speakQueue(pageLines(sel)));
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-page", { model: () => pageLines(sel) });
 $("btn-print").addEventListener("click", () => window.print());
 $("btn-back-detail").addEventListener("click", () => show("scr-try"));
 $("btn-save").addEventListener("click", () => {
@@ -443,7 +493,7 @@ $("btn-save").addEventListener("click", () => {
 // ============================================================
 function albumEntryToSel(entry){
   return {
-    event: EVENTS.find(ev => ev.en === entry.event) || EVENTS[0],
+    event: ALL_EVENTS.find(ev => ev.en === entry.event) || EVENTS[0],
     place: { t: entry.place }, did: { t: entry.did }, feel: { t: entry.feel },
   };
 }
@@ -480,8 +530,8 @@ $("btn-clear-album").addEventListener("click", () => {
 // 出す人は 1行目(行事名)を 言わずに、2行目からを 英語で つたえる。
 // クラスアルバムに ページが あれば そこから、なければ その場で つくった 思い出を出す。
 // ============================================================
-const GS_PEEK_MS = 4000;
-let gsSecret = null, gsTimer = null, gsSolved = false;
+let gsSecret = null, gsSolved = false;
+let gsPeek = null;   // AppUI.peek(下で つくる)
 let gsTotal = 0, gsOk = 0;
 function pickOne(list){ return list[Math.floor(Math.random() * list.length)]; }
 function gsMakeMemory(){
@@ -513,11 +563,7 @@ function gsDrawSecret(revealed){
   });
   box.appendChild(wrap);
 }
-function gsMask(){
-  clearTimeout(gsTimer);
-  $("gs-peek").textContent = "👀 見る";
-  gsDrawSecret(gsSolved);
-}
+function gsMask(){ if(gsPeek) gsPeek.close(); }
 function gsDrawScore(){
   $("gs-total").textContent = String(gsTotal);
   $("gs-ok").textContent = String(gsOk);
@@ -534,7 +580,6 @@ function gsBuildGrid(){
   });
 }
 function gsNext(){
-  clearTimeout(gsTimer);
   gsSecret = gsMakeMemory();
   gsSolved = false;
   gsTotal++;
@@ -542,8 +587,7 @@ function gsNext(){
   $("gs-judge").textContent = ""; $("gs-judge").className = "gs-judge";
   $("gs-after").classList.add("hidden");
   $("gs-grid").querySelectorAll(".gcard").forEach(x => x.classList.remove("ok", "ng"));
-  $("gs-peek").textContent = "👀 見る";
-  gsDrawSecret(false);
+  gsPeek.close();
 }
 function gsAnswer(ev, el){
   if(!gsSecret || gsSolved) return;
@@ -552,8 +596,7 @@ function gsAnswer(ev, el){
     gsDrawScore();
     el.classList.add("ok");
     sfx("correct");
-    clearTimeout(gsTimer);
-    gsDrawSecret(true);
+    gsPeek.close();   // せいかいで 見えたままに(gsSolved)
     $("gs-judge").textContent = `せいかい! ${gsSecret.event.en}!`;
     $("gs-judge").className = "gs-judge ok";
     $("gs-after").classList.remove("hidden");
@@ -567,13 +610,10 @@ function gsAnswer(ev, el){
     $("gs-judge").className = "gs-judge ng";
   }
 }
-$("gs-peek").addEventListener("click", () => {
-  if(!gsSecret) return;
-  sfx("tap");
-  clearTimeout(gsTimer);
-  gsDrawSecret(true);
-  $("gs-peek").textContent = "👀 見ています…";
-  gsTimer = setTimeout(gsMask, GS_PEEK_MS);
+gsPeek = AppUI.peek({
+  button: "#gs-peek",
+  enabled: () => !!gsSecret,
+  render: open => gsDrawSecret(open || gsSolved)
 });
 $("gs-next").addEventListener("click", () => { sfx("pop"); gsNext(); });
 $("gs-say").addEventListener("click", () => {
@@ -620,36 +660,19 @@ document.getElementById("btn-again-try").addEventListener("click", () => {
 });
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3><p>小学校の いちばんの思い出を 英語の アルバムページに まとめ、2人組で あてっこも できる アプリです。</p><h4>📔 思い出づくり</h4><ol><li>行事・行ったところ・したこと・きもちを えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> 話してみる</li><li>お手本と くらべ、クラスアルバムに のこす</li></ol><h4>🕵️ 思い出あてっこ（2人ぐみ）</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつの思い出を 4秒だけ 見る</li><li>1行目の <b>行事の名前は 言わずに</b>、2行目からを 英語で つたえる</li><li><b>あてる人</b>が どの行事か あてる</li></ol><div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。あてっこには、クラスアルバムに ページが あれば そこから 出題されます。アルバムは この端末の中だけに 保存されます。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>小学校の いちばんの思い出を 英語の アルバムページに まとめ、2人組で あてっこも できる アプリです。</p>' +
+  '<h4>📔 思い出づくり</h4><ol><li>行事・行ったところ・したこと・きもちを えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> 話してみる</li><li>お手本と くらべ、クラスアルバムに のこす</li><li>🎙 ろくおん で じぶんの声と お手本を 聞きくらべる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ol>' +
+  '<h4>🕵️ 思い出あてっこ（2人ぐみ）</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつの思い出を 4秒だけ 見る</li><li>1行目の <b>行事の名前は 言わずに</b>、2行目からを 英語で つたえる</li><li><b>あてる人</b>が どの行事か あてる</li></ol>' +
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。あてっこには、クラスアルバムに ページが あれば そこから 出題されます。アルバムは この端末の中だけに 保存されます。<br>フッタの「⚙️ 先生用」で 行事・行ったところ・したこと・きもちの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
+
 </body>
 </html>

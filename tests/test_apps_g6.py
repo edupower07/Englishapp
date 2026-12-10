@@ -552,3 +552,172 @@ def _(t):
     t.eq(t.count("#q-opts .flag-btn"), 4, "クイズも うごく")
     t.check_390()
     t.expect_no_speech("新部品")
+
+
+# ================================================================
+# g6_u7 ベストメモリーアルバム
+# ================================================================
+U7 = "apps/g6_u7_memory.html"
+U7_KEY = "g6_memory_album_v1"
+
+
+@scenario("g6_u7: 行事→くわしく→言ってみる→お手本→アルバムにのこす")
+def _(t):
+    t.open(U7)
+    t.expect_no_speech("起動")
+    t.eq(t.count("#event-grid .pick"), 10, "行事は 10")
+    t.click("#event-grid .pick", nth=0)
+    t.expect_visible("#scr-detail")
+    t.ok(t.js("() => document.getElementById('btn-make').disabled"), "えらぶ前は 押せない")
+    t.eq(t.count("#place-chips .chip"), 7, "場所")
+    t.eq(t.count("#did-chips .chip"), 8, "したこと")
+    t.eq(t.count("#feel-chips .chip"), 5, "きもち")
+    t.click("#place-chips .chip", nth=2)    # the mountains
+    t.click("#did-chips .chip", nth=4)      # enjoyed singing
+    t.click("#feel-chips .chip", nth=1)     # exciting
+    t.expect_no_speech("材料えらび")
+    t.click("#btn-make")
+    t.click_say("#try-list .try-line", nth=1, expect="Where did you go?")
+    t.click("#btn-check")
+    lines = t.js("() => [...document.querySelectorAll('#ap-lines .ap-line')].map(e => e.textContent.replace('🔊 ', ''))")
+    t.eq(lines, ["My best memory is the sports day.", "We went to the mountains.", "We enjoyed singing.", "It was exciting!"], "お手本")
+    t.click_say("#ap-lines .ap-line", nth=2, expect="We enjoyed singing.")
+    log = t.click_say("#btn-speak-all")
+    t.eq(log, lines, "ぜんぶ読み上げ")
+    t.page.once("dialog", lambda d: d.accept())
+    t.click("#btn-save")
+    album = t.js("() => JSON.parse(localStorage.getItem('g6_memory_album_v1'))")
+    t.eq(album, [{"event": "the sports day", "place": "We went to the mountains.",
+                  "did": "We enjoyed singing.", "feel": "It was exciting!"}], "保存の かたち")
+    t.click("#btn-album")
+    t.eq(t.text("#album-no"), "1 / 1", "アルバム")
+    t.expect_text("#album-view", "We enjoyed singing.")
+    t.click_say("#album-view .ap-line", nth=1, expect="We went to the mountains.")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g6_u7: むかしの アルバム(保存ずみ)が よめる・ページおくり・けす")
+def _(t):
+    t.open(U7)
+    t.js("""() => localStorage.setItem('g6_memory_album_v1', JSON.stringify([
+        {event:'the sports day', place:'We went to Kyoto.', did:'We saw old temples.', feel:'It was fun!'},
+        {event:'the school trip', place:'We went to the sea.', did:'We ate lunch together.', feel:'It was great!'}]))""")
+    t.open(U7)
+    t.click("#btn-album")
+    t.eq(t.text("#album-no"), "1 / 2", "2ページ")
+    t.expect_text("#album-view", "We saw old temples.")
+    t.click("#btn-next")
+    t.eq(t.text("#album-no"), "2 / 2", "つぎ")
+    t.expect_text("#album-view", "We ate lunch together.")
+    t.click_say("#album-view .ap-line", nth=0, expect="My best memory is the school trip.")
+    t.page.once("dialog", lambda d: d.accept())
+    t.click("#btn-clear-album")
+    t.eq(t.text("#album-no"), "0 / 0", "ぜんぶ けす")
+    t.eq(t.js("() => localStorage.getItem('g6_memory_album_v1')"), "[]", "保存も 空")
+    t.expect_no_speech("最後")
+
+
+@scenario("g6_u7: 思い出あてっこ(のぞき見→あてる)")
+def _(t):
+    t.open(U7)
+    t.js("""() => localStorage.setItem('g6_memory_album_v1', JSON.stringify([
+        {event:'the school trip', place:'We went to the sea.', did:'We ate lunch together.', feel:'It was great!'}]))""")
+    t.open(U7)
+    t.click("#btn-guess")
+    t.expect_visible("#scr-guess")
+    t.expect_no_speech("あてっこ")
+    t.eq(t.text("#gs-total"), "1", "1問目")
+    t.eq(t.count("#gs-secret .s-line"), 0, "はじめは かくれている")
+    t.click("#gs-peek")
+    t.eq(t.count("#gs-secret .s-line"), 4, "のぞくと 4行")
+    t.eq(t.text("#gs-peek"), "👀 見ています…")
+    t.expect_text("#gs-secret", "We went to the sea.")
+    t.ok("school trip" not in t.text("#gs-secret"), "1行目の 行事名は かくす")
+    t.wait(4300)
+    t.eq(t.count("#gs-secret .s-line"), 0, "4秒で かくれる")
+    t.eq(t.text("#gs-peek"), "👀 見る")
+    t.click("#gs-grid .gcard", nth=0)   # sports day = ちがう
+    t.expect_text("#gs-judge", "ちがう")
+    t.click("#gs-grid .gcard", nth=1)   # school trip
+    t.expect_text("#gs-judge", "せいかい")
+    t.eq(t.count("#gs-secret .s-line"), 4, "正解で 見える")
+    t.js("() => AppUI.hideCelebrate()")
+    log = t.click_say("#gs-say")
+    t.eq(log, ["My best memory is the school trip.", "We went to the sea.", "We ate lunch together.", "It was great!"], "お手本")
+    t.click("#gs-next")
+    t.eq(t.text("#gs-total"), "2", "2問目")
+    t.eq(t.count("#gs-secret .s-line"), 0, "つぎは また かくれる")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g6_u7: 新部品(絵カードのチップ・ろくおん・先生用せってい・黒板・使い方)", mic=True)
+def _(t):
+    import pwkit
+    t.open(U7)
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.eq(t.count("header #btn-app-help"), 1, "❓ 使い方 ボタン")
+    t.click("#btn-app-help")
+    t.expect_text(".app-help-body", "あてっこ")
+    t.expect_text(".app-help-body", "先生用")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    t.click("#event-grid .pick", nth=1)
+    t.wait(400)
+    # チップは 絵カード(ある 画像は 絵に、Kyoto / Tokyo など 残りは 絵文字)
+    t.eq(t.count("#place-chips.art-chips .chip .app-card-art"), 7, "場所チップは 絵カード")
+    labels = {"place-chips": ["the mountains", "the sea", "the museum", "the gym", "the schoolyard"],
+              "did-chips": ["saw old temples", "ate lunch together", "enjoyed singing", "enjoyed dancing", "enjoyed running"],
+              "feel-chips": ["fun", "exciting", "great", "wonderful", "delicious"]}
+    if pwkit.has_local_images():
+        for box, names in labels.items():
+            got = t.js("""(b) => [...document.querySelectorAll('#' + b + ' .chip')].map(c =>
+                [c.querySelector('.clabel').textContent, !!c.querySelector('img')])""", box)
+            have = {n for n, im in got if im}
+            for n in names:
+                t.ok(n in have, f"{n} は 絵カードの 絵が 出る")
+    for nm in ["Kyoto", "Tokyo"]:
+        t.ok(t.js("(n) => [...document.querySelectorAll('#place-chips .chip')].some(c => c.querySelector('.clabel').textContent === n && !!c.querySelector('.app-card-emoji'))", nm),
+             f"{nm} は 絵文字")
+    t.click("#place-chips .chip", nth=3)    # the sea
+    t.click("#did-chips .chip", nth=3)      # ate lunch together
+    t.click("#feel-chips .chip", nth=2)     # great
+    t.ok(t.js("() => document.querySelectorAll('#place-chips .chip.on').length === 1"), "えらぶと on")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.expect_visible("#rec-page .app-rec")
+    t.click("#rec-page .app-rec-btn", wait=300)
+    t.page.wait_for_function("() => document.querySelector('#rec-page .app-rec').dataset.state === 'recording'", timeout=4000)
+    t.wait(500)
+    t.click("#rec-page .app-rec-btn", wait=400)
+    t.page.wait_for_function("() => !document.querySelector('#rec-page .app-rec-play').disabled", timeout=4000)
+    log = t.click_say("#rec-page .app-rec-model")
+    t.eq(log, ["My best memory is the school trip.", "We went to the sea.", "We ate lunch together.", "It was great!"], "お手本")
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click(".app-board-btn")
+    t.check_390()
+    # 先生用せってい: ことばを かえる(足した ことばの 完成文は 自動)。きえた 行事の ページも よめる
+    t.js("""() => localStorage.setItem('g6_memory_album_v1', JSON.stringify([
+        {event:'the camping trip', place:'We went to Kyoto.', did:'We saw old temples.', feel:'It was fun!'}]))""")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g6_u7_memory', l:{
+        event:[['the sports day'], ['the cooking class', '', '🍳']],
+        place:[['the library', '', '📚'], ['the sea']],
+        did:[['read books', '', '📖'], ['enjoyed singing']],
+        feel:[['fun'], ['cool', '', '😎']] } })""")
+    t.open(U7 + "#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.eq(t.count("#event-grid .pick"), 2, "行事の リスト")
+    t.click("#event-grid .pick", nth=1)
+    t.eq(t.js("() => [...document.querySelectorAll('#place-chips .clabel')].map(c => c.textContent)"), ["the library", "the sea"], "場所")
+    t.click("#place-chips .chip", nth=0)
+    t.click("#did-chips .chip", nth=0)
+    t.click("#feel-chips .chip", nth=1)
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(t.js("() => [...document.querySelectorAll('#ap-lines .ap-line')].map(e => e.textContent.replace('🔊 ', ''))"),
+         ["My best memory is the cooking class.", "We went to the library.", "We read books.", "It was cool!"], "足した ことばの 文")
+    t.click("#btn-album")   # camping trip は リストに 無いが ページは よめる
+    t.expect_text("#album-view", "My best memory is the camping trip.")
+    t.expect_no_speech("新部品")
