@@ -1006,3 +1006,119 @@ def _(t):
         t.ok(all(x["id"] in ("apple", "lemon", "cherry") for x in st()["order"]), f"ちゅうもん: {st()['order']}")
         t.click("#btn-neworder")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 7 ヨーグルトサラダ
+# ================================================================
+def ys_make(t, picks, remove_chip=None):
+    st = lambda: t.js("() => window.__yogurtState()")  # noqa: E731
+    t.click("#btn-home")
+    t.click("#mode-make")
+    t.click("#btn-done")
+    t.expect_text("#make-msg", "いれてから")
+    for f in picks:
+        t.click(f'#make-pal .y-fcard[data-fid="{f}"] .y-fword', wait=60)
+    if remove_chip is not None:
+        t.click("#make-chips .y-chip-x", nth=remove_chip)
+    t.click_say(f'#make-pal .y-fcard[data-fid="{picks[0]}"] .y-say')
+    t.expect_no_speech("つくる")
+    made = st()["make"]
+    t.click("#btn-done")
+    t.eq(st()["screen"], "done", "できあがり")
+    t.js("() => AppUI.hideCelebrate()")
+    return made
+
+
+@scenario("g4_u7b: サラダ→きろく→お店やさん", height=1500)
+def _(t):
+    t.open("apps/g4_u7b_yogurtsalad.html")
+    st = lambda: t.js("() => window.__yogurtState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    made = ys_make(t, ["strawberry", "banana", "strawberry", "pear", "cherry"], remove_chip=3)
+    t.eq(made, ["strawberry", "banana", "strawberry", "cherry"], "サラダ(pear を もどす)")
+    got = t.js("() => [...document.querySelectorAll('#done-list .y-ing-txt')].map(e => e.textContent)")
+    t.eq(got, ["one banana", "two strawberries", "one cherry"], "ことば")
+    t.eq(t.count("#done-layer .y-fruit"), 4, "うつわの 絵")
+    t.click_say("#done-list .y-say", nth=1, expect="two strawberries")
+    t.click_say("#btn-say-done", expect="This is my yogurt salad.")
+    t.eq(st()["saved"], 1, "ほぞん")
+    t.check_390()
+    t.click("#btn-to-saved")
+    t.expect_text("#saved-grid .y-stxt", "one banana, two strawberries, one cherry")
+    t.click("#saved-grid .y-sdel")
+    t.eq(st()["saved"], 0, "きろくを けす")
+
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    o = st()["order"]
+    t.ok(2 <= len(o) <= 3, f"ちゅうもん: {o}")
+    t.click("#btn-eye")
+    t.ok(not st()["orderShown"], "かくす")
+    t.click("#btn-eye")
+    t.expect_no_speech("お店やさん")
+    t.click_say('.y-line[data-say="What do you want?"]', expect="What do you want?")
+    t.click("#btn-serve")
+    t.expect_text("#shop-msg", "まだ なにも")
+    for x in o:
+        for _i in range(x["n"]):
+            t.click(f'#shop-pal .y-fcard[data-fid="{x["id"]}"] .y-fword', wait=40)
+    t.click("#btn-serve")
+    t.click("#btn-ok")
+    t.eq(st()["score"], 1, "できた かず")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#btn-next")
+    t.eq(st()["shop"], [], "つぎ")
+    t.click('#shop-pal .y-fcard[data-fid="melon"] .y-fword')
+    t.click("#btn-serve")
+    t.click("#btn-ng")
+    t.expect_text("#shop-msg", "もう いちど")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u7b: 新部品(ろくおん・黒板・使い方)", mic=True, height=1500)
+def _(t):
+    t.open("apps/g4_u7b_yogurtsalad.html")
+    help_and_board(t)
+    ys_make(t, ["apple", "apple", "grapes"])
+    bad = t.js("""() => { const out = [];
+        document.querySelectorAll('#done-bowl .app-card-art.cutout').forEach(a => {
+          for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
+            const s = getComputedStyle(e);
+            if (s.transform !== 'none' || s.filter !== 'none' || +s.opacity < 1 ||
+                (s.zIndex !== 'auto' && s.position !== 'static')) { out.push(e.className || e.tagName); break; }
+          } });
+        return out; }""")
+    t.eq(bad, [], "cutout の 祖先が スタッキングを つくる")
+    t.click(".app-board-btn")
+    rec_roundtrip(t, "#rec-done")
+    log = t.click_say("#rec-done .app-rec-model")
+    t.eq(log, ["This is my yogurt salad.", "two apples", "grapes"], "お手本")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u7b: 先生用せってい(くだものを かえる)", height=1500)
+def _(t):
+    t.open("apps/g4_u7b_yogurtsalad.html")
+    st = lambda: t.js("() => window.__yogurtState()")  # noqa: E731
+    t.js("() => localStorage.setItem('g4u7b_yogurt_salads', JSON.stringify([{ id:1, at:'2026-12-01T00:00:00Z', list:['pear','apple'] }]))")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u7b_yogurtsalad', l:{
+        fruits:[ ['apple'], ['blueberry', 'blueberry.jpg', '🫐'] ] } })""")
+    t.open("apps/g4_u7b_yogurtsalad.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-saved")
+    t.expect_text("#saved-grid .y-stxt", "one apple, one Japanese pear")
+    t.eq(t.count("#saved-grid .y-fruit"), 2, "けされた くだものの 絵")
+    made = ys_make(t, ["blueberry", "blueberry", "apple"])
+    t.eq(made, ["blueberry", "blueberry", "apple"], "サラダ")
+    t.eq(t.js("() => [...document.querySelectorAll('#done-list .y-ing-txt')].map(e => e.textContent)"),
+         ["one apple", "two blueberries"], "ことば")
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    for _i in range(6):   # 2しゅるい だけでも ちゅうもんが 引ける
+        o = st()["order"]
+        t.ok(len(o) == 2 and {x["id"] for x in o} == {"apple", "blueberry"}, f"ちゅうもん: {o}")
+        t.click("#btn-neworder")
+    t.expect_no_speech("最後")
