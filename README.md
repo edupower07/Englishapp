@@ -37,13 +37,14 @@ tests/              ← アプリごとの操作シナリオのテスト(run.py)
 | `AppUI.sfx.*` `confetti` `stars` `celebrate` | 効果音・演出 |
 | `AppUI.cardImg / cardArt` | 絵カード(画像が無ければ絵文字)。`cardArt` に `.cutout`(乗算)/`.keyed`(白ぬき) |
 | `AppUI.help / setupHelp` | 使い方モーダル / ヘッダの「❓ 使い方」ボタンまで1回で |
-| `AppUI.sayButton / sayLines` | 押したときだけ読む 🔊 ボタン / 行ごとの 🔊 つき英文 |
-| `AppUI.peek` | 👀 で4秒だけ見えるお題(2人組の情報差) |
+| `AppUI.sayButton / sayLines` | 押したときだけ読む 🔊 ボタン / 行ごとの 🔊 つき英文(`lang` で英語以外も) |
+| `AppUI.peek` | 👀 で4秒だけ見えるお題(2人組の情報差)。`ms:0` で時間で閉じない 🙈/👀 切りかえ |
 | `AppUI.interview / romanName` | インタビューの名前らん(名前 + He/She) |
-| `AppUI.recorder` | じぶんの声を録音→再生→お手本と聞きくらべ(端末のメモリ内だけ) |
+| `AppUI.recorder` | じぶんの声を録音→再生→お手本と聞きくらべ(端末のメモリ内だけ。お手本の `lang` も指定可) |
 | `AppUI.whiteOut` | 絵カードの白い紙だけをすかす SVG フィルタ |
-| `AppUI.boardMode` | 電子黒板モード(文字・カードを大きく) |
-| `AppUI.config / codec / qr / qrSvg` | 先生用せってい(語彙の差しかえ → URL と QR で配布) |
+| `AppUI.boardMode` | 電子黒板モード(文字・カードを大きく)。`onChange` / `appui:board` イベントで切りかえを知る |
+| `AppUI.zoomOf / rectIn` | 黒板モード(CSS zoom)で px を測るときの補正(getBoundingClientRect は拡大後の値) |
+| `AppUI.config / codec / qr / qrSvg` | 先生用せってい(語彙の差しかえ → URL と QR で配布)。長い文の欄(`multiline`)・空のまま(`keepEmpty`)も |
 | `AppUI.store / shuffle / pick / countdown` | 保存・乱数・タイマー |
 
 ## アプリ改修の受け入れ検査
@@ -115,12 +116,18 @@ JSエラーは自動で集め、最後に 0件か確かめます。
 
 1. アプリや shared/ を直して公開するときは、`sw.js` の `VERSION` を1つ上げる(`'v1'` → `'v2'`)。古い入れ物は自動で消えます。
    上げ忘れても、次にひらいたときには うらで取ってきた新しい版になります(1回おくれる)。
+   (いまは `'v2'`)
 2. アプリを足したら `sw.js` の `PRECACHE` にパスを足す(足りないと `tests/test_kit.py` が失敗します)。
 3. 絵カードは `englishapp-img-v1` という別の入れ物で、VERSION を上げても消えません。
 
+**ローカル開発では service worker を登録しません**(`localhost` / `127.0.0.1`)。前に登録されたものがあれば外し、
+アプリ本体の入れ物も消すので、開発中に古いファイルが出て混乱しません。オフラインをためすときは
+URL に `?sw=1` を付けるか、`localStorage['appui:sw'] = 'on'` にしてください。
+
 ## 先生用せってい(ことばの差しかえ)
 
-`AppUI.config` に対応したアプリ(いまは `g6_u1` `g6_u2`)は、フッタの下の「⚙️ 先生用」から
+`AppUI.config` に対応したアプリ(34本のうち `g3_u8` `g6_u5` 以外の32本)は、ヘッダの「⚙️ 先生用」
+(3年 `u3` `u6` `u9` はモード選択の画面)から
 ことばを ふやす・へらす・ならべかえる・絵カード名を指定する ことができ、「URLとQRをつくる」で
 子どもの端末に配れます。せっていは URL(`#cfg=…`)の中にだけ入り、どこにも送信しません。
 

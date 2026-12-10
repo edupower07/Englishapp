@@ -528,3 +528,62 @@ def _(t):
     t.open("index.html", wait=600)
     t.eq(t.js("async () => (await navigator.serviceWorker.getRegistrations()).length"), 0, "index.html が 登録した")
     t.allow_errors()
+
+
+@scenario("kit: QR の 第三者検証(公開ベクタ・BCH の 表・別の 実装と 1ます残らず 一致)")
+def _(t):
+    import qr_vectors as qv
+    # (a)(b) 公開されている 誤り訂正語の 例・形式情報/型番情報の 表と、ここで 書いた 素朴な 計算が 一致
+    t.eq(qv.check_tables(), [], "公開ベクタ / BCH の 表")
+    t.open(DEMO)
+    gen = "([s, e, m]) => { const q = AppUI.qr(s, { ecl:e, mask:m }); return q && { rows:q.rows(), v:q.version, m:q.mask }; }"
+    # (a) 1ブロックの 型番: データ語は バイトモードの 規則どおり、誤り訂正語は 素朴な わり算と 同じ
+    for (v, ecl), (nd, ne) in sorted(qv.SINGLE_BLOCK.items()):
+        n = nd - 2                                  # 型番 v に ちょうど 入る 長さ(4+8 ビット の 見出し)
+        text = ("QR-" + "0123456789abcdef" * 8)[:n]
+        for mask in (0, 5):
+            r = t.js(gen, [text, ecl, mask])
+            t.eq((r["v"], r["m"]), (v, mask), f"{v}-{ecl} の 型番/マスク")
+            cw = qv.read_single_block(r["rows"], v, mask)
+            t.eq(len(cw), nd + ne, f"{v}-{ecl} の 符号語の 数")
+            t.eq(cw[:nd], qv.byte_mode_data(text.encode(), nd), f"{v}-{ecl} の データ語")
+            t.eq(cw[nd:], qv.rs_naive(cw[:nd], ne), f"{v}-{ecl} の 誤り訂正語")
+    # (b) ます目に 書かれた 形式情報(2か所)・型番情報(2か所)が 規格の 表の 値
+    for ecl in ("L", "M"):
+        for mask in range(8):
+            rows = t.js(gen, ["format " + ecl + str(mask), ecl, mask])["rows"]
+            want = qv.FORMAT_TABLE[ecl][mask]
+            t.eq([qv.format_bits_topleft(rows), qv.format_bits_other(rows)], [want, want], f"形式情報 {ecl}{mask}")
+    for v in range(7, 41):
+        r = t.js("([s, v]) => { const q = AppUI.qr(s, { ecl:'L', minVersion:v }); return { rows:q.rows(), v:q.version }; }",
+                 ["ver", v])
+        t.eq(r["v"], v, "minVersion")
+        t.eq(list(qv.version_bits(r["rows"])), [qv.VERSION_TABLE[v]] * 2, f"型番情報 {v}")
+    # (c) 別の 実装(Arase 氏の QRCode for JavaScript。npm に 同梱)と ます目が 1ます残らず 同じ
+    lib = qv.find_arase()
+    if not lib:
+        print("      (別の QR 実装が 見つからないので (c) は とばす)")
+        return
+    cases = []
+    texts = ["https://edupower07.github.io/Englishapp/apps/g6_u1_profile.html#cfg=zAbC-_0123",
+             "あいう 🍎 Hello", "x", "QR " * 300]
+    for i, s in enumerate(texts):
+        for ecl in ("L", "M"):
+            for mask in range(8):
+                if i == 3 and mask % 3:
+                    continue
+                cases.append({"text": s, "ecl": ecl, "mask": mask})
+    lens = {1: 10, 2: 20, 6: 100, 7: 120, 9: 180, 10: 210, 14: 380, 20: 650, 27: 1200, 33: 1800, 40: 2300}
+    for v, n in lens.items():                       # 型番を 広く(長さで きまる)
+        for ecl in ("L", "M"):
+            cases.append({"text": "v" * n, "ecl": ecl, "mask": v % 8})
+    ours = t.js("(cs) => cs.map(c => { const q = AppUI.qr(c.text, { ecl:c.ecl, mask:c.mask });"
+                " return { rows:q.rows(), v:q.version }; })", cases)
+    for c, o in zip(cases, ours):
+        c["version"] = o["v"]
+    theirs = qv.arase_matrices(lib, cases)
+    diff = [f"{c['ecl']}-{c['version']} m{c['mask']} {c['text'][:12]!r}"
+            for c, o, a in zip(cases, ours, theirs) if o["rows"] != a]
+    t.eq(diff, [], f"別の 実装と ちがう(全 {len(cases)} 件)")
+    t.ok(len({c["version"] for c in cases}) >= 10, "型番の ばらつきが すくない")
+    print(f"      (別の 実装と {len(cases)} 件 一致。型番 {sorted({c['version'] for c in cases})})")

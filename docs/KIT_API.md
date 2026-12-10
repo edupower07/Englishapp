@@ -19,13 +19,14 @@
 |---|---|---|
 | `AppUI.sayButton(text, opts)` | 押したときだけ 読む 🔊 ボタンを つくる | `<button>` |
 | `AppUI.sayLines(container, lines, opts)` | 行ごとに 🔊 が つく 英文リストを 描く | 行要素の 配列 |
-| `AppUI.peek(opts)` | 👀 で 4秒だけ 見える お題(のぞき見) | `{ open, close, isOpen, button, ms }` |
+| `AppUI.peek(opts)` | 👀 で 4秒だけ 見える お題(のぞき見)。`ms:0` で 時間で とじない 🙈/👀 切りかえ | `{ open, close, isOpen, button, ms }` |
 | `AppUI.setupHelp(html, opts)` | 「❓ 使い方」ボタン+モーダルを 1回で | `{ open, button }` |
 | `AppUI.interview(container, opts)` | インタビューの 名前らん(名前 + He/She) | `{ el, input, name, hs, his, reset }` |
 | `AppUI.romanName(str)` | 名前を 英字だけ・先頭大文字に | 文字列 |
 | `AppUI.recorder(container, opts)` | じぶんの声 ろくおん→さいせい→お手本🔊 | `{ el, start, stop, play, clear, hide, has, blob, state }` |
 | `AppUI.whiteOut(el?)` / `.app-card-art.keyed` | 絵カードの 白い紙だけ すかす | `'url(#app-white-out)'` |
-| `AppUI.boardMode(opts)` | 電子黒板モード(大きく)トグル | `{ on, set, toggle, button }` |
+| `AppUI.boardMode(opts)` | 電子黒板モード(大きく)トグル。`onChange` で 切りかえを 知る | `{ on, set, toggle, onChange, button }` |
+| `AppUI.zoomOf(el)` / `AppUI.rectIn(el, box)` | 黒板モード(CSS zoom)の 倍率 / zoom を もどした 位置・大きさ | 数 / `{ left, top, width, height, right, bottom, zoom }` |
 | `AppUI.config(opts)` | 先生用せってい(語彙リストの 上書き・URL・QR) | `{ list, defaults, active, error, url, encode, open, close, … }` |
 | `AppUI.codec.encode(obj)` / `.decode(str)` | URL に のせる 圧縮 JSON | 文字列 / オブジェクト or `null` |
 | `AppUI.qr(text, opts)` / `AppUI.qrSvg(text, opts)` | 依存ゼロの QR コード | `{ size, version, mask, ecl, get, rows, svg }` / SVG 文字列 or `null` |
@@ -42,6 +43,7 @@ AppUI.sayButton(text, {
   className: 'app-say-btn', // 既存アプリの 見た目に あわせるなら 'say' など
   aria: 'きく 🔊',          // aria-label(🔊 が なければ 自動で 足す)
   rate: 0.85,               // 読む 速さ(省略で キット既定)
+  lang: 'fr-FR',            // 読む 言語(省略で 'en-US')。押した 瞬間に きめたいときは 関数 () => 'ko-KR'
   sfx: 'tap'                // 押したときの 効果音(false で なし)
 }) → <button data-say>
 ```
@@ -53,10 +55,10 @@ AppUI.sayLines(container, lines, {
   lineClass: 'app-say-line', btnClass: 'app-say-btn', textClass: 'app-say-text',
   buttonAfter: false,   // true で 🔊 を 文の 右に
   append: false,        // true で 中身を 消さずに 足す
-  aria: 'この文を きく 🔊', rate
+  aria: 'この文を きく 🔊', rate, lang
 }) → [行要素, …]
 ```
-- `lines` は 文字列 か `{ text:'表示する文', say:'読ませる文' }` の 配列。
+- `lines` は 文字列 か `{ text:'表示する文', say:'読ませる文', lang:'it-IT' }` の 配列(行の `lang` は opts.lang より 優先)。
 - 既存の 見た目を 変えないために、行・ボタン・文の クラス名を アプリの ものに できる。
 
 ## 2. のぞき見 — `peek`
@@ -67,7 +69,7 @@ const pk = AppUI.peek({
   render: open => drawSecret(open), // 見せる/かくす を 自分で 描く …(A)
   target: '#quiz-target',           // または この 要素を キットが かくす …(B)
   maskClass: 'masked',              // (B)で アプリの クラスを つけはずし したいとき
-  ms: 4000,                         // 見えている 時間
+  ms: 4000,                         // 見えている 時間。0 なら 時間で とじない 切りかえ(下を 見よ)
   idleLabel: '👀 見る',
   openLabel: '👀 見ています…',      // toggle:true なら 既定 '🙈 かくす'
   toggle: false,                    // true: 見えている間に もう一度 押すと すぐ かくす
@@ -78,6 +80,14 @@ const pk = AppUI.peek({
 pk.open(); pk.close(); pk.isOpen();
 ```
 - 作った 直後に `close()` が 1回 走る(= `render(false)` / target を かくす)。
+- **`ms:0`(または `Infinity`)= 時間で とじない 🙈 かくす / 👀 見る の 切りかえ。** 既定で `toggle:true`・
+  `openLabel:'🙈 かくす'` に なる。はじめ 見えている お題は `initial:'none'` で 作って `pk.open()` を よぶ
+  (4年 u5/u7/u7b の お題カード、u8 の 目的地、u3 の ひみつの 時間割が この 形)。
+  ```js
+  const orderPeek = AppUI.peek({ button:'#btn-eye', ms:0, idleLabel:'👀 見る', openLabel:'🙈 かくす',
+    initial:'none', render: open => { orderShown = open; renderOrder(); } });
+  orderPeek.open();   // 新しい お題(見えた 状態から)
+  ```
 - (B)で `maskClass` を 指定しない ときは `.app-peek-target.app-peek-masked` で 中身を かくし、
   `data-peek-mask="…"` 属性の 文字(既定「🙈 かくれています」)を 出す。
 
@@ -117,6 +127,7 @@ AppUI.romanName(' saTO-shi ') // 'Satoshi'
 ```js
 const rec = AppUI.recorder('#rec-box', {
   model: () => cardLines(),   // 🔊 お手本(文字列 / 配列 / 関数)。省略で お手本ボタン なし
+  lang: () => country.lang,   // お手本の 言語(文字列 / 関数。省略で 英語)。g3_u1 の ミッションが 例
   maxSec: 30,                 // これを こえたら 自動で 止める
   labels: { rec:'🎙 ろくおん', stop:'■ とめる', play:'▶ じぶんの声', model:'🔊 お手本' },
   className: '',
@@ -146,11 +157,38 @@ a.classList.add('keyed');      // または AppUI.whiteOut(a)
 AppUI.boardMode();                       // ヘッダに「🖥 大きく」ボタン
 AppUI.boardMode({ button:false });       // ボタンなし(保存された 状態を 当てるだけ)
 AppUI.boardMode({ button:'#my-btn', label:'🖥 大きく', offLabel:'🖥 もとの大きさ' });
+AppUI.boardMode({ onChange: on => relayout() });   // 切りかえの たびに よばれる(2回目 以降の 呼び出しでも 足せる)
+const off = AppUI.boardMode().onChange(fn);        // あとから 足す。off() で とりけし
+addEventListener('appui:board', e => e.detail.on); // 同じ 知らせを イベントでも
 ```
 - on で `<html data-board="on">`。はば 700px 以上の とき `body > main` と `.app-board-zoom` を
   `zoom: var(--app-board-zoom)`(既定 1.3)で 大きく する。アプリ側で `--app-board-zoom` を 上書きできる。
 - 状態は `localStorage['appui:board']`(全アプリ 共通)。**`boardMode()` を 呼んだ アプリだけ** に きく。
-- `main` の 外に ある 大事な 部品を 大きく したいときは その要素に `.app-board-zoom` を つける。
+- `main` の 外に ある 大事な 部品を 大きく したいときは その要素に `.app-board-zoom` を つける
+  (fixed の シートなどは **シート 自体ではなく 中身の 箱** に つけると、画面から はみ出さない。g4_u9 の `.m-sheet-in`)。
+- `onChange(on)` は `data-board` が かわった **あと**(zoom が きいた あと)に よばれる。同じ 値の `set()` では よばれない。
+  MutationObserver で `data-board` を 見張る 必要は ない(g3_u9 は onChange に 置きかえた)。
+
+### 7.1 zoom の 下で px を 測る とき(だいじ)
+
+CSS `zoom` の 下では **`getBoundingClientRect()` は 拡大「後」の 値**(画面の 上の px)を かえす。
+いっぽう `style.left / width / transform: translateY()` や CSS 変数に 書く px は 拡大「前」の CSS px。
+測った 値を そのまま 書くと 1.3 倍 ずれる。
+
+```js
+const z = AppUI.zoomOf(el);              // el に かかっている 倍率(main の 中で 黒板モードなら 1.3、ふだん 1)
+const w = el.getBoundingClientRect().width / z;   // CSS px に もどす
+const r = AppUI.rectIn(cell, stage);     // cell の 位置・大きさを stage の 中の CSS px で(stage の 枠線の 内がわが 0,0)
+walker.style.left = r.left + 'px';  walker.style.width = r.width + 'px';
+```
+- **補正が いらない もの**: `stars(x, y)`・`position:fixed` で body に 足す ゴースト・`elementFromPoint` など、
+  画面の 座標どうしで くらべる / body(zoom なし)に 置く もの。比(`(clientX - r.left) / r.width`)で つかう もの。
+- **補正が いる もの**: main の 中の 要素に 測った px を 書く もの(盤面の マスの 大きさ・キャラクターの 位置・
+  ドラッグ中の translateY・`--fx-w` のような CSS 変数)。
+- `offsetLeft / offsetWidth` は もともと CSS px(補正 不要)。ただし CSS Grid の 子の `offsetParent` には 注意(g4_u8 の コメント)。
+- 2026.12 時点で 補正している アプリ: g3_u6(fitGrid)、g3_u9(layoutGrid)、g4_u2(天気の 粒の 範囲)、
+  g4_u3 / g4_u9(ドラッグの ならべかえ)、g4_u6(神経衰弱の 盤面)、g4_u8(キャラクターの 位置)。
+  黒板モードで 実際に 操作する テストが tests/ に ある。
 
 ## 8. 先生用せってい — `config`(+ `codec` / `qr`)
 
@@ -158,15 +196,18 @@ AppUI.boardMode({ button:'#my-btn', label:'🖥 大きく', offLabel:'🖥 も�
 const CFG = AppUI.config({
   id: 'g6_u2_schoollife',            // 必須。URL を ほかの アプリと 取りちがえない ため(ファイル名と 同じに)
   title: 'スクールライフ比較',
-  button: undefined,                  // 既定: フッタの 下に「⚙️ 先生用」。false で 出さない / '#id' で 指定
+  button: undefined,                  // 既定: ヘッダの 操作子の 列に「⚙️ 先生用」。false で 出さない / '#id' で 指定
+  place: 'header',                    // 'footer' で 前の 置き場(フッタの すぐ下)
   lists: {
     activity: {
       label: '放課後の 活動',         // パネルの 見出し
       items: [ { en:'play soccer', img:'soccer.jpg', emoji:'⚽', third:'plays soccer' }, … ], // 既定の 語
       base: ['en', 'img', 'emoji'],   // 先生が 編集する 基本の 項目(既定)
-      fields: { third: '3人称の形' }, // それ以外に 編集させたい 項目
+      fields: { third: '3人称の形' }, // それ以外に 編集させたい 項目(見出しの 文字列 か、下の オブジェクト)
       derive: it => ({ third: … }),   // 先生が 足した 語の 空の 項目を おぎなう(任意)
-      min: 2, max: 16                 // 数の 下限・上限(範囲外の URL は その リストだけ 無視)
+      min: 2, max: 16,                // 数の 下限・上限(範囲外の URL は その リストだけ 無視)
+      thumb: true,                    // false で ❓ の サムネイル欄を 出さない(img も emoji も ない リストは 自動で 出ない)
+      migrate: (it, isDefault) => it  // URL から 読んだ 語を 今の 形に よみかえる(古い URL の 互換。任意)
     }
   }
 });
@@ -176,10 +217,26 @@ CFG.active;  CFG.error;                   // 上書き中か / 読めなかっ�
 CFG.url(lists); CFG.encode(lists);        // 任意の リストから 配布URL / #cfg 文字列
 CFG.open(); CFG.close();                  // パネル
 ```
-- URL は `…/apps/xxx.html#cfg=<codec 文字列>`。中身は `{ v:1, a:id, l:{ key:[ [en, img, emoji, …extra], … ] } }`。
+- **fields の 項目の 型**(オブジェクトで 書くと 使える):
+  ```js
+  fields: {
+    talk:    { label:'A / B の やりとり(1行に 1つ)', multiline:true, max:400, rows:4 }, // 複数行の らん(textarea)
+    article: { label:'a / an(つけないなら 空らん)', keepEmpty:true },             // 空らん = 空の まま
+    l1:      { label:'A のせりふ 1', hidden:true }                                 // パネルに 出さない(古い URL を 読む ため)
+  }
+  ```
+  - `max` … 字数の 上限(既定 80、`multiline` は 400)。URL から 読む ときも この 数で 切る。
+  - `multiline` … 1行を まるごと つかう textarea。改行は そのまま 入る(`\n`)。
+  - `keepEmpty` … 先生が 空に した ときは **derive で うめない**。パネルでは 足した 語の `en` を 入れると
+    derive の 案が その らんに 入る(空に すれば 空の まま)。URL には 印 `e:1` が つき、印の ない 古い URL の 空らんは
+    今までどおり derive で うめる(互換)。g4_u5 の a / an が 例(前の 約束の `-` も 空と 同じに 読む)。
+  - `hidden` … パネルに 出さないが、URL の 位置は のこる。項目を 作りかえた ときに 古い URL を 読む ために 使う。
+    smalltalk は せりふ 4らん(80字)→ 長い らん 1つ に したので、l1〜l4 を hidden で のこし、`migrate` で 長い らんに うつしている。
+- URL は `…/apps/xxx.html#cfg=<codec 文字列>`。中身は `{ v:1, a:id, l:{ key:[ [en, img, emoji, …extra], … ] } }`
+  (keepEmpty の 項目が ある アプリは `e:1` も)。
   既定の 語と 同じ 項目は `null`(短く するため)。`en` が 既定に ある 語は、書かれていない 項目を 既定から 補う。
 - **壊れた・よその アプリの・数が 範囲外の cfg は だまって 無視して 既定に 戻る**(JS エラーを 出さない)。
-  文字列は 80字、件数は `max` で 切りつめ、同じ `en` の 2つめ以降は 捨てる。
+  文字列は 項目ごとの `max`(既定 80字)、件数は `max` で 切りつめ、同じ `en` の 2つめ以降は 捨てる。
 - パネル(`.app-cfg-modal`、`data-teacher` 付き)で 追加・削除・並べかえ・絵カード名(プレビュー付き)を 編集し、
   「URLとQRをつくる」で URL と QR(キット内蔵)を 出す。「この せっていで ためす」で その URL を 開きなおす。
 - 設定は **URL の 中だけ**。localStorage にも サーバにも 保存しない。
@@ -193,6 +250,9 @@ CFG.open(); CFG.close();                  // パネル
 
 - `shared/app-ui.js` を 読みこんだ ページ と `index.html` が `sw.js`(リポジトリの ルート)を 登録する。
   `file://`・未対応 ブラウザ・`window.APPUI_NO_SW = true` では 何もしない。
+- **ローカル開発(`localhost` / `127.0.0.1` / `*.localhost`)では 登録しない。** 前に 登録された sw.js が あれば 外し、
+  アプリ本体の 入れ物(`englishapp-app-*`)も 消す(cache-first なので、開発中に 古い ファイルが 出て 混乱する ため)。
+  開発中に オフラインを ためすときは URL に `?sw=1`、または `localStorage['appui:sw'] = 'on'`、または `window.APPUI_SW = true`。
 - 戦略: アプリ本体・ポータル・shared を install 時に ためる。同じ サイトの GET と 絵カード(PictureDictionary)・Google Fonts は
   **cache-first + 背景で 更新**。絵カードは 別の 入れ物(`englishapp-img-v1`)で 版を 上げても 残る。
 - **アプリを 足したら `sw.js` の `PRECACHE` に 足す**(`tests/test_kit.py` が apps/*.html と 照合して 足りないと 失敗する)。
@@ -219,6 +279,9 @@ CFG.open(); CFG.close();                  // パネル
 | 13 | (なし) | 起動部に `AppUI.boardMode();` を 1行 | g6_u1, g6_u2 |
 | 14 | (なし)ろくおん したい 画面 | HTML に `<div id="rec-xxx"></div>`、JS で `AppUI.recorder("#rec-xxx", { model: () => 文 or 文の配列 })` | g6_u1, g6_u2 |
 | 15 | `function say(t){ try{ if(window.AppUI && AppUI.speak) AppUI.speak(t); }catch(e){} }` 等の 防御ラッパ | キットは 必ず 読みこまれる 前提に して `AppUI.speak` を 直接 呼んで よい(残しても 害は ない) | — |
+| 16 | 時間制限の ない 🙈 かくす / 👀 見る: `shown = !shown; btn.textContent = shown ? '🙈 かくす' : '👀 見る'; render();` | `AppUI.peek({ button, ms:0, idleLabel:'👀 見る', openLabel:'🙈 かくす', initial:'none', render: open => { shown = open; render(); } })`。ボタンの 文字は peek が もつ | g4_u5 |
+| 17 | `new MutationObserver(…).observe(document.documentElement, { attributeFilter:['data-board'] })` | `AppUI.boardMode({ onChange: on => relayout() })` | g3_u9 |
+| 18 | `var z = el.offsetWidth ? r.width / el.offsetWidth : 1;` | `var z = AppUI.zoomOf(el);`(または `AppUI.rectIn(el, box)`) | g3_u6, g3_u9 |
 
 ### 載せ替えの 手順(1本ごと)
 1. `git diff` が 小さく なる ように、上の 表の 該当 箇所だけを 置きかえる(見た目・流れは 変えない)。
@@ -233,12 +296,25 @@ CFG.open(); CFG.close();                  // パネル
 - `data-teacher` … 先生用せってい の 操作子(`config` が 自動で つける)。check_app は これを 押さない
   (押すと せってい URL へ 読みなおして 検査が 途中で 切れるため)。子ども向けの 操作子に つけては いけない。
 - テストの 書き方は `tests/harness.py` の 冒頭を 見よ。`t.expect_no_speech()` `t.click_say(sel, expect=…)` `t.check_390()`。
-  `@scenario(..., mic=True)` で にせの マイクが 許可ずみに なる。`sw=True` で service worker を 有効に する。
+  `@scenario(..., mic=True)` で にせの マイクが 許可ずみに なる。`sw=True` で service worker を 有効に する
+  (テストの サーバは 127.0.0.1 なので、登録させるには `t.ctx.add_init_script("window.APPUI_SW = true;")` も)。
+- `t.spoken_langs()` … 発話ごとの 言語(`t.spoken()` と 同じ 順)。`lang` の テストに。
 
 ## 12. わかっている 制限
 
-- QR は 生成器と、規格の 逆手順で 読む Python の 検証器(`tests/qr_check.py`)で 型番1〜40・L/M・全マスクを 照合した。
-  ただし **実機の カメラ / 外部の 読みとりライブラリでの 読みとりは この環境では 確かめていない**(外部パッケージを 入れられなかったため)。
+- QR は 次の 3つで 確かめている(`tests/test_kit.py` の「QR の 第三者検証」、`tests/qr_vectors.py`)。
+  1. 公開されている 誤り訂正語の 例(ISO/IEC 18004 付録 I の "01234567" 1-M、広く 引用される "HELLO WORLD" 1-M)を、
+     生成器とは 別に 書いた 素朴な 多項式の わり算で 再現し、その わり算で キットの 1ブロックの 型番
+     (1-L/1-M/2-L/2-M/3-L/3-M/4-L/5-L)の 誤り訂正語と データ語を 突き合わせた。
+  2. 形式情報(L/M/Q/H × マスク 8)・型番情報(7〜40)の BCH 符号を 規格の 表の 値と 計算の 両方で 確かめ、
+     キットの ます目の 2か所ずつが その 値で ある ことを 確かめた。
+  3. このマシンに もとから ある 別の 実装(npm 同梱の qrcode-terminal が もつ Kazuhiko Arase 氏の
+     QRCode for JavaScript、MIT)で 同じ 文字列・型番・レベル・マスクの ます目を 作り、76 件(型番 1〜40 の 20 種、
+     L/M、全マスク、UTF-8 の 文字を ふくむ)が **1ます残らず 一致** した(見つからない 環境では この 項目だけ とばす)。
+  - **カメラ / 画像からの 読みとり(デコーダ)での 確認は まだ**。OpenCV・zbar・Chromium の BarcodeDetector は
+    この 環境に なく(BarcodeDetector は Linux の Chromium では 使えない)、新しく 入れることも できなかった。
+    3. で 別の 実装と ビット単位で 一致して いるので、その 実装の QR が 読める 端末なら 読める はず、という 間接の 確認。
+  - キットは バイトモード・L/M だけ(数字・英数字モード、Q/H は ない)。
 - `boardMode` は CSS `zoom` を 使う(Chrome 128 以降で 標準化。Chromebook は 対象)。古い Safari では 位置が ずれる 可能性が ある。
 - `recorder` の 録音形式は ブラウザ任せ(Chrome は webm/opus、Safari は mp4)。
 - `config` の 上書きは 語彙リストだけ。お手本の 文型・海外の子の 文(g6_u2 の OVERSEAS)などは 対象外。
