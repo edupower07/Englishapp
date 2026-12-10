@@ -1000,3 +1000,144 @@ def _(t):
     t.expect_text(".app-help-body", "ろくおん")
     t.page.keyboard.press("Escape")
     t.expect_no_speech("新部品")
+
+
+# ================================================================
+# 3年 Unit 9 どうぶつ・からだ神経衰弱
+# ================================================================
+G3U9_ANIMALS = ["cat", "dog", "rabbit", "bird", "elephant", "lion", "monkey", "panda", "tiger", "bear"]
+G3U9_BODY = ["head", "eye", "ear", "nose", "mouth", "hand", "leg", "shoulder"]
+
+
+def g3u9_match_all(t, say_first=False):
+    us = lambda: t.js("() => window.__u9State()")  # noqa: E731
+    keys = t.js("() => [...new Set([...document.querySelectorAll('#grid .mcard')].map(c => c.dataset.key))]")
+    for n, k in enumerate(keys):
+        t.page.wait_for_function("() => !document.querySelector('#grid .mcard.flipped:not(.matched)')", timeout=3000)
+        t.click(f'#grid .mcard[data-key="{k}"]:not(.matched)', nth=0, wait=60)
+        if say_first and n == 0:
+            t.click_say(f'#grid .mcard[data-key="{k}"].flipped .mcard-say', expect=k)
+            t.click_say(f'#say-words .u9-say-chip[data-say="{k}"]', expect=k)
+        t.click(f'#grid .mcard[data-key="{k}"]:not(.flipped)', nth=0, wait=60)
+        t.page.wait_for_function(f"() => window.__u9State().matchedPairs === {n + 1}", timeout=3000)
+    return keys
+
+
+@scenario("g3_u9: ふたりで どうぶつ6ペア→じゅんい / ひとりで からだ")
+def _(t):
+    us = lambda: t.js("() => window.__u9State()")  # noqa: E731
+    t.open("apps/g3_u9_animals.html")
+    t.expect_no_speech("起動")
+    t.click("#btn-help")
+    t.expect_visible(".app-help-modal.show")
+    t.expect_text(".app-help-body", "神経衰弱")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    # からだ(8語)では 10ペアは えらべない
+    t.click('.u9-cat-btn[data-cat="body"]')
+    t.ok(t.js("() => document.querySelector('#size-row [data-n=\"10\"]').disabled"), "10ペアが えらべる")
+    t.click('#size-row [data-n="8"]')
+    t.click('.u9-cat-btn[data-cat="animal"]')
+    t.click('#size-row [data-n="6"]')
+    t.eq((us()["category"], us()["pairCount"], us()["playerCount"]), ("animal", 6, 2), "せってい")
+    t.click("#btn-start")
+    t.wait(200)
+    t.eq(us()["cardsInGrid"], 12, "12まい")
+    keys = t.js("() => [...new Set([...document.querySelectorAll('#grid .mcard')].map(c => c.dataset.key))]")
+    t.ok(set(keys) <= set(G3U9_ANIMALS) and len(keys) == 6, f"どうぶつの カード: {keys}")
+    t.expect_text("#turn-text", "プレイヤー1")
+    # はずれ → プレイヤー2 の ばん
+    t.click(f'#grid .mcard[data-key="{keys[0]}"]', nth=0)
+    t.click(f'#grid .mcard[data-key="{keys[1]}"]', nth=0)
+    t.eq(t.count("#say-words .u9-say-chip"), 2, "言ってみようバー")
+    t.expect_no_speech("めくる(子どもが 言う)")
+    t.page.wait_for_function("() => window.__u9State().turn === 1", timeout=3000)
+    t.expect_text("#turn-text", "プレイヤー2")
+    t.check_390()
+    g3u9_match_all(t, say_first=True)
+    t.eq(us()["scores"], [0, 6], "プレイヤー2が ぜんぶ")
+    t.page.wait_for_function("() => window.__u9State().screen === 'result'", timeout=3000)
+    t.expect_text("#result-box", "プレイヤー2 の かち")
+    t.wait(1200)
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_no_speech("けっか")
+
+    # ひとりで からだ 8ペア
+    t.click("#btn-setup")
+    t.click('.u9-cat-btn[data-cat="body"]')
+    t.click('#size-row [data-n="8"]')
+    t.click('#player-row [data-p="1"]')
+    t.click("#btn-start")
+    t.wait(200)
+    t.expect_visible("#solo-hud")
+    t.expect_hidden("#turn-banner")
+    t.expect_text("#solo-total", "8")
+    keys = g3u9_match_all(t)
+    t.eq(sorted(keys), sorted(G3U9_BODY), "からだの カード")
+    t.expect_text("#solo-tries", "8")
+    t.page.wait_for_function("() => window.__u9State().screen === 'result'", timeout=3000)
+    t.expect_text("#result-box", "めくった かいすう: 8かい")
+    t.check_390()
+    t.click("#btn-again")
+    t.eq(us()["cardsInGrid"], 16, "もういっかい")
+    t.click("#btn-home")
+    t.eq(us()["screen"], "setup", "せっていへ")
+    t.expect_no_speech("最後")
+
+
+@scenario("g3_u9: 新部品(先生用せってい・黒板・使い方)")
+def _(t):
+    us = lambda: t.js("() => window.__u9State()")  # noqa: E731
+    t.open("apps/g3_u9_animals.html")
+    t.click("#btn-help")
+    t.expect_text(".app-help-body", "先生用")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    t.expect_visible("#scr-setup #btn-cfg[data-teacher]")
+    t.eq(t.count(".app-cfg-btn"), 1, "⚙️ 先生用 は 1つ")
+    t.expect_text('.u9-cat-btn[data-cat="animal"] .app-mode-sub', "cat, dog, elephant...")
+    # 黒板モード: 10ペアの 盤面が 画面に おさまる
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click('#size-row [data-n="10"]')
+    t.click("#btn-start")
+    t.wait(400)
+    t.screenshot("g3_u9_board")
+    fit = t.js("""() => { const r = [...document.querySelectorAll('#grid .mcard')].map(e => e.getBoundingClientRect());
+        return { bottom: Math.max(...r.map(x => x.bottom)), right: Math.max(...r.map(x => x.right)), vh: innerHeight, vw: innerWidth,
+                 sw: document.documentElement.scrollWidth }; }""")
+    t.ok(fit["right"] <= fit["vw"] + 1 and fit["sw"] <= fit["vw"] + 1, f"盤面が 横に はみ出す: {fit}")
+    t.ok(fit["bottom"] <= fit["vh"] + 1, f"盤面が 下に はみ出す: {fit}")
+    t.check_390()
+    # ゲームの とちゅうで 大きさを きりかえても ならべなおす(もどす → また 大きく)
+    t.click(".app-board-btn")
+    t.wait(300)
+    t.click(".app-board-btn")
+    t.wait(300)
+    right = t.js("() => Math.max(...[...document.querySelectorAll('#grid .mcard')].map(e => e.getBoundingClientRect().right))")
+    t.ok(right <= 1281, f"とちゅうで 大きく すると はみ出す: {right}")
+    t.click(".app-board-btn")
+    t.click("#btn-home")
+    t.expect_no_speech("新部品")
+
+    # 先生用せってい: どうぶつを 4つ(koala を 足す)、からだに knee を 足す
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g3_u9_animals', l:{
+        animal:[['cat'], ['dog'], ['koala', 'koala.jpg', '🐨'], ['lion']],
+        body:[['head'], ['eye'], ['ear'], ['nose'], ['mouth'], ['hand'], ['leg'], ['shoulder'], ['knee', 'knee.jpg', '🦵']] } })""")
+    t.open("apps/g3_u9_animals.html#cfg=" + enc)
+    t.expect_text("#btn-cfg", "使用中")
+    t.expect_text('.u9-cat-btn[data-cat="animal"] .app-mode-sub', "cat, dog, koala...")
+    t.ok(t.js("() => document.querySelector('#size-row [data-n=\"6\"]').disabled"), "4語で 6ペアが えらべる")
+    t.click('#player-row [data-p="1"]')
+    t.click("#btn-start")
+    t.wait(200)
+    t.eq(us()["cardsInGrid"], 8, "4ペア")
+    keys = g3u9_match_all(t)
+    t.eq(sorted(keys), ["cat", "dog", "koala", "lion"], "先生の どうぶつ")
+    t.page.wait_for_function("() => window.__u9State().screen === 'result'", timeout=3000)
+    t.click("#btn-setup")
+    t.click('.u9-cat-btn[data-cat="mix"]')
+    t.ok(not t.js("() => document.querySelector('#size-row [data-n=\"10\"]').disabled"), "ミックスは 13語")
+    t.click('.u9-cat-btn[data-cat="body"]')
+    t.ok(not t.js("() => document.querySelector('#size-row [data-n=\"8\"]').disabled"), "からだ 9語で 8ペア")
+    t.expect_no_speech("最後")
