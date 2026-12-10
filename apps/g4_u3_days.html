@@ -272,9 +272,11 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
     <div class="d-fav-row" id="fav-row"></div>
     <div class="d-present-list" id="present-list"></div>
     <div class="app-btn-row" style="margin-top:16px">
-      <button type="button" class="app-big-btn blue" id="btn-speak-all">🔊 ぜんぶ きく</button>
+      <button type="button" class="app-big-btn blue" id="btn-speak-all" data-say>🔊 ぜんぶ きく</button>
       <button type="button" class="app-big-btn sm gray" id="btn-back-build">✏️ つくりなおす</button>
     </div>
+    <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-present"></div>
     <p class="d-hint">🔊は じぶんが 聞きたいときだけ おしてね。まずは じぶんの 口で 言ってみよう。</p>
   </section>
 
@@ -306,7 +308,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
     <h2 class="d-title">❓ What day is it?</h2>
     <p class="d-sub">🌸の 日は 何曜日 かな?</p>
     <div class="app-btn-row" style="margin-bottom:10px">
-      <button type="button" class="app-big-btn sm blue" id="btn-quiz-hear-question">🔊 もんだいを きく</button>
+      <button type="button" class="app-big-btn sm blue" id="btn-quiz-hear-question" data-say>🔊 もんだいを きく</button>
     </div>
     <div class="cal-box">
       <div class="cal-head" id="cal-head">4がつ</div>
@@ -315,7 +317,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
     <div class="d-day-opts" id="day-opts"></div>
     <div class="d-quiz-msg" id="quiz-msg"></div>
     <div class="app-btn-row">
-      <button type="button" class="app-big-btn sm outline app-hidden" id="btn-quiz-hear-answer">🔊 こたえを きく</button>
+      <button type="button" class="app-big-btn sm outline app-hidden" id="btn-quiz-hear-answer" data-say>🔊 こたえを きく</button>
     </div>
   </section>
 
@@ -381,7 +383,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
     <div class="d-pair-qbox">
       <div class="d-pair-question placeholder" id="pair-question">活動と 曜日を えらぶと しつもんが できるよ</div>
       <div class="app-btn-row">
-        <button type="button" class="app-big-btn sm blue" id="pair-word-say">🔊 ことばを きく</button>
+        <button type="button" class="app-big-btn sm blue" id="pair-word-say" data-say>🔊 ことばを きく</button>
       </div>
     </div>
 
@@ -430,12 +432,13 @@ function noDragEl(el){
 function stopSpeaking(){ try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){} }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると 曜日・活動を変更できます)
+   1. データ
    ------------------------------------------------------------
-   DAYS[0] が 月曜日はじまり。
-   ACTIVITIES の img は Picture Dictionary の絵カードのファイル名。
-   phrase = "I ~ on Mondays." の ~ 部分
-   noun   = "Do you have ~ on Mondays?" の ~ 部分(あてっこモード用)
+   DAYS[0] が 月曜日はじまり(曜日は カレンダーの クイズと むすびついているので かえない)。
+   活動の ことばは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   en(phrase) = "I ~ on Mondays." の ~ 部分
+   noun       = "Do you have ~ on Mondays?" の ~ 部分(あてっこモード用)
+   img は Picture Dictionary の絵カードのファイル名。
    ============================================================ */
 var DAYS = [
   { en:"Monday",    plural:"Mondays",    color:"var(--primary)", text:"#ffffff" },
@@ -447,20 +450,37 @@ var DAYS = [
   { en:"Sunday",    plural:"Sundays",    color:"var(--pink)",    text:"#ffffff" }
 ];
 
-var ACTIVITIES = [
-  { id:"soccer",  phrase:"play soccer",           noun:"soccer",           img:"play soccer.jpg",           emoji:"⚽" },
-  { id:"piano",   phrase:"play the piano",        noun:"piano",            img:"play the piano.jpg",        emoji:"🎹" },
-  { id:"swim",    phrase:"swim",                  noun:"swimming",         img:"swimming.jpg",              emoji:"🏊" },
-  { id:"study",   phrase:"study",                 noun:"study time",       img:"study.jpg",                 emoji:"✏️" },
-  { id:"tv",      phrase:"watch TV",               noun:"TV time",         img:"watch TV.jpg",              emoji:"📺" },
-  { id:"game",    phrase:"play video games",       noun:"video games",     img:"playing video games.jpg",   emoji:"🎮" },
-  { id:"jump",    phrase:"jump rope",              noun:"jump rope",       img:"jump rope.jpg",             emoji:"🤸" },
-  { id:"cards",   phrase:"play cards",             noun:"cards",           img:"play cards.jpg",            emoji:"🃏" },
-  { id:"read",    phrase:"read books",             noun:"reading time",    img:"read.jpg",                  emoji:"📚" },
-  { id:"friends", phrase:"play with my friends",   noun:"time with friends", img:"play with my friends.jpg", emoji:"🧑‍🤝‍🧑" }
-];
+var CFG = AppUI.config({
+  id: 'g4_u3_days',
+  title: '曜日タイムテーブルビルダー',
+  lists: {
+    acts: {
+      label: '活動(I ~ on Mondays.)', min: 2, max: 16,
+      fields: { noun: 'あてっこの ことば(Do you have ~ on Mondays?)' },
+      /* 先生が 足した 活動: id は 英語、あてっこの ことばが 空なら 同じ 英語 */
+      derive: function(it){ return { id: it.en, noun: it.en }; },
+      items: [
+  { id:"soccer",  en:"play soccer",           noun:"soccer",            img:"play soccer.jpg",           emoji:"⚽" },
+  { id:"piano",   en:"play the piano",        noun:"piano",             img:"play the piano.jpg",        emoji:"🎹" },
+  { id:"swim",    en:"swim",                  noun:"swimming",          img:"swimming.jpg",              emoji:"🏊" },
+  { id:"study",   en:"study",                 noun:"study time",        img:"study.jpg",                 emoji:"✏️" },
+  { id:"tv",      en:"watch TV",              noun:"TV time",           img:"watch TV.jpg",              emoji:"📺" },
+  { id:"game",    en:"play video games",      noun:"video games",       img:"playing video games.jpg",   emoji:"🎮" },
+  { id:"jump",    en:"jump rope",             noun:"jump rope",         img:"jump rope.jpg",             emoji:"🤸" },
+  { id:"cards",   en:"play cards",            noun:"cards",             img:"play cards.jpg",            emoji:"🃏" },
+  { id:"read",    en:"read books",            noun:"reading time",      img:"read.jpg",                  emoji:"📚" },
+  { id:"friends", en:"play with my friends",  noun:"time with friends", img:"play with my friends.jpg",  emoji:"🧑‍🤝‍🧑" }
+      ]
+    }
+  }
+});
+/* phrase(発表の 文で つかう)は en と 同じ */
+function fixAct(a){ a.phrase = a.en; if(!a.id) a.id = a.en; if(!a.noun) a.noun = a.en; return a; }
+var ACTIVITIES = CFG.list('acts').map(fixAct);
+/* まえに ほぞんした 1週間が 先生の リストに ない 活動を ふくんでいても きえないように、
+   さいしょの 活動も 引けるように しておく */
 var ACT_BY = {};
-ACTIVITIES.forEach(function(a){ ACT_BY[a.id] = a; });
+CFG.defaults('acts').map(fixAct).concat(ACTIVITIES).forEach(function(a){ ACT_BY[a.id] = a; });
 var MAX_PER_DAY = 6;
 
 /* ============================================================
@@ -672,11 +692,10 @@ function renderPalette(){
     card.tabIndex = 0;
     card.setAttribute('aria-label', a.phrase + ' を えらぶ');
 
-    var sayBtn = document.createElement('button');
-    sayBtn.type = 'button'; sayBtn.className = 'd-pal-say'; sayBtn.textContent = '🔊';
-    sayBtn.setAttribute('aria-label', a.phrase + ' を きく');
+    var sayBtn = AppUI.sayButton(a.phrase, { className:'d-pal-say', aria: a.phrase + ' を きく 🔊' });
+    /* カードの ドラッグ・えらぶ 処理に ながさない */
     sayBtn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
-    sayBtn.addEventListener('click', function(e){ e.stopPropagation(); sfx('tap'); say(a.phrase); });
+    sayBtn.addEventListener('click', function(e){ e.stopPropagation(); });
     card.appendChild(sayBtn);
 
     var img = document.createElement('div');
@@ -828,19 +847,8 @@ function renderPresent(){
     p.textContent = 'まだ 活動が ないよ。「1週間を つくる」から きてね。';
     box.appendChild(p);
   }else{
-    lines.forEach(function(l){
-      var row = document.createElement('div');
-      row.className = 'd-present-line' + (l.fav ? ' fav' : '');
-      var txt = document.createElement('span');
-      txt.textContent = l.text;
-      row.appendChild(txt);
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'd-say'; b.textContent = '🔊';
-      b.setAttribute('aria-label', l.text + ' を きく');
-      b.addEventListener('click', function(){ sfx('tap'); say(l.text); });
-      row.appendChild(b);
-      box.appendChild(row);
-    });
+    var rows = AppUI.sayLines(box, lines, { lineClass:'d-present-line', btnClass:'d-say', textClass:'d-present-txt', buttonAfter:true });
+    lines.forEach(function(l, i){ if(l.fav) rows[i].classList.add('fav'); });
   }
 }
 $('btn-present').addEventListener('click', function(){
@@ -852,9 +860,11 @@ $('btn-speak-all').addEventListener('click', function(){
   var lines = presentLines();
   if(!lines.length) return;
   /* まとめ読みは キットの speakQueue に まかせる(speak だと 前の行を 止めてしまう) */
-  try{ if(window.AppUI && AppUI.speakQueue) AppUI.speakQueue(lines.map(function(l){ return l.text; })); }catch(e){}
+  AppUI.speakQueue(lines.map(function(l){ return l.text; }));
 });
 $('btn-back-build').addEventListener('click', function(){ sfx('tap'); go('build'); });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder('#rec-present', { model: function(){ return presentLines().map(function(l){ return l.text; }); } });
 
 /* ============================================================
    5. クイズ(カレンダーの日 → 曜日 / もんすう せんたく・コンボ)
@@ -1140,6 +1150,7 @@ var HELP =
   '<li>1つの 曜日に いくつでも おける。おなじ曜日の中は チップを ドラッグして 並べかえできる</li>' +
   '<li>✕ で けせる。「ぜんぶ けす」は 2かい おすと けせるよ</li>' +
   '<li>「🎤 はっぴょうする」で じぶんの 1週間を 英語で しょうかいしよう</li>' +
+  '<li>はっぴょうの 画面の 🎙 ろくおん で じぶんの声を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
   '</ul>' +
   '<h4 style="margin:14px 0 4px;font-weight:800">🕵️ ともだちの時間割 あてっこ(2人ぐみ)</h4>' +
   '<ul>' +
@@ -1157,11 +1168,9 @@ var HELP =
   '💡 <b>先生へ:</b> あてっこモードでは、たずねる文を アプリが 読み上げません。' +
   '実際に 声に出して たずね合う やり取りを 大切にしています。' +
   'つくった時間割は 端末に 保存され、次に開いたときも 残ります。' +
+  '<br>フッタの「⚙️ 先生用」で 活動の ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。' +
   '</div>';
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    8. 画面きりかえ
@@ -1191,6 +1200,7 @@ $('btn-home').addEventListener('click', function(){ sfx('tap'); go('mode'); });
    9. しょきか
    ============================================================ */
 go('mode');
+AppUI.boardMode();
 
 /* テスト・デバッグ用の状態フック(授業では 使いません) */
 window.__daysState = function(){

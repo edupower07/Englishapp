@@ -189,3 +189,201 @@ def _(t):
     t.click('#weather-row .w-wcard[data-wid="sunny"]')
     t.eq(t.count("#w-pal [data-cid]"), 10, "既定の 服")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 3 曜日タイムテーブル
+# ================================================================
+QUIZ_ANSWER_JS = """() => {
+  const cells = [...document.querySelectorAll('#cal-grid .cal-cell')];
+  const i = cells.findIndex(c => c.classList.contains('target'));
+  return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][(i - 7) % 7];
+}"""
+
+
+def days_build(t):
+    """1週間を つくる: タップ と ドラッグで 3つ おく"""
+    st = lambda: t.js("() => window.__daysState()")  # noqa: E731
+    t.click("#mode-build")
+    t.eq(t.count("#week-grid .d-day"), 7, "曜日カード")
+    # 活動を えらばずに 曜日を タップ → 案内
+    t.click('#week-grid .d-day[data-day="0"] .d-day-head')
+    t.expect_text("#week-msg", "まず 下の 活動カードを")
+    t.click('#pal-grid .d-pal-card[data-aid="soccer"] .d-pal-word')
+    t.eq(st()["selectedActivity"], "soccer", "タップで えらぶ")
+    t.click('#week-grid .d-day[data-day="0"] .d-day-head')
+    t.click('#week-grid .d-day[data-day="2"] .d-day-head')
+    t.click('#pal-grid .d-pal-card[data-aid="piano"] .d-pal-word')
+    t.click('#week-grid .d-day[data-day="0"] .d-day-head')
+    t.eq(st()["week"][0], ["soccer", "piano"], "月曜に 2つ")
+    # ドラッグで おく(read を 金曜へ)
+    src = t.page.locator('#pal-grid .d-pal-card[data-aid="read"]').bounding_box()
+    dst = t.page.locator('#week-grid .d-day[data-day="4"]').bounding_box()
+    sx, sy = src["x"] + src["width"] / 2, src["y"] + src["height"] / 2
+    dx, dy = dst["x"] + dst["width"] / 2, dst["y"] + dst["height"] / 2
+    t.page.mouse.move(sx, sy)
+    t.page.mouse.down()
+    for k in range(1, 11):
+        t.page.mouse.move(sx + (dx - sx) * k / 10, sy + (dy - sy) * k / 10)
+    t.page.mouse.up()
+    t.wait(200)
+    t.eq(st()["week"][4], ["read"], "ドラッグで おく")
+    t.eq(st()["weekCount"], 4, "おいた かず")
+    t.expect_text("#week-count", "4")
+    # ✕ で けす
+    t.click('#week-grid .d-day[data-day="2"] .d-chip-x')
+    t.eq(st()["week"][2], [], "✕ で けす")
+    t.click_say('#pal-grid .d-pal-card[data-aid="swim"] .d-pal-say', expect="swim")
+    t.ok(st()["selectedActivity"] in ("piano", None), "🔊 で えらばれて しまう")
+    t.expect_no_speech("1週間を つくる")
+
+
+@scenario("g4_u3: 1週間を つくる→はっぴょう→クイズ→あてっこ", height=1400)
+def _(t):
+    t.open("apps/g4_u3_days.html")
+    st = lambda: t.js("() => window.__daysState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    days_build(t)
+    t.check_390()
+    t.click("#btn-present")
+    t.eq(st()["screen"], "present", "はっぴょう画面")
+    lines = t.js("() => [...document.querySelectorAll('#present-list .d-present-line span')].map(e => e.textContent)")
+    t.eq(lines, ["I play soccer on Mondays.", "I play the piano on Mondays.", "I read books on Fridays."], "はっぴょう文")
+    t.click("#fav-row .d-fav-btn", nth=4)
+    lines = t.js("() => [...document.querySelectorAll('#present-list .d-present-line span')].map(e => e.textContent)")
+    t.eq(lines[0], "I like Fridays!", "すきな 曜日の 文")
+    t.ok(t.js("() => document.querySelector('#present-list .d-present-line').classList.contains('fav')"), "fav の 見た目")
+    t.expect_no_speech("はっぴょう(文は 子どもが 言う)")
+    t.click_say("#present-list .d-say", nth=1, expect="I play soccer on Mondays.")
+    log = t.click_say("#btn-speak-all")
+    t.eq(log, lines, "ぜんぶ きく")
+    t.check_390()
+    # 読みこみなおしても 1週間は のこる
+    t.open("apps/g4_u3_days.html")
+    t.eq(st()["weekCount"], 3, "ほぞん")
+
+    # クイズ 5もん(1もんめは わざと まちがえる)
+    t.click("#mode-quiz")
+    t.click("#btn-quiz5")
+    t.click_say("#btn-quiz-hear-question", expect="What day is it?")
+    for q in range(5):
+        ans = t.js(QUIZ_ANSWER_JS)
+        if q == 0:
+            t.page.locator("#day-opts .d-day-opt").filter(has_not_text=ans).first.click()
+            t.expect_text("#quiz-msg", "❌")
+        t.page.locator("#day-opts .d-day-opt", has_text=ans).first.click()
+        t.expect_text("#quiz-msg", "It's " + ans)
+        if q == 0:
+            t.click_say("#btn-quiz-hear-answer", expect="It's " + ans + "!")
+        t.wait(1500)
+    t.eq(st()["quiz"]["score"], 5, "せいかい")
+    t.eq(st()["quiz"]["maxCombo"], 4, "コンボ")
+    t.expect_text("#quiz-msg", "5もん中 5もん せいかい")
+    t.js("() => AppUI.hideCelebrate()")
+
+    # あてっこ(じぶんの 時間割)
+    t.click("#btn-home")
+    t.click("#mode-pair")
+    t.click("#btn-pair-setup-own")
+    t.eq(st()["screen"], "pair", "あてっこ")
+    t.ok(st()["pair"]["hidden"], "時間割が はじめから 見えている")
+    t.click("#btn-pair-eye")
+    t.ok(not st()["pair"]["hidden"], "👀 みせる")
+    t.click("#btn-pair-eye")
+    t.expect_hidden("#pair-answer-row")
+    t.click("#pair-act-grid .d-pair-act", nth=0)   # soccer
+    t.click("#pair-day-grid .d-pair-day", nth=0)   # Monday
+    t.expect_text("#pair-question", "Do you have soccer on Mondays?")
+    t.expect_no_speech("あてっこ(しつもんは 子どもが 言う)")
+    t.click_say("#pair-word-say", expect="soccer")
+    t.click("#btn-pair-yes")
+    t.expect_text("#pair-result", "あたり")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#btn-pair-next")
+    t.click("#pair-act-grid .d-pair-act", nth=8)   # reading time
+    t.click("#pair-day-grid .d-pair-day", nth=1)   # Tuesday
+    t.click("#btn-pair-yes")
+    t.expect_text("#pair-result", "ざんねん")
+    t.eq(st()["pair"]["asked"], 2, "たずねた")
+    t.eq(st()["pair"]["correct"], 1, "あたった")
+    t.click("#btn-pair-random")
+    t.ok(st()["pair"]["curAct"] is not None, "ランダム")
+    t.check_390()
+    # れんしゅう用
+    t.click("#btn-home")
+    t.click("#mode-pair")
+    t.click("#btn-pair-setup-practice")
+    t.eq(st()["pair"]["asked"], 0, "れんしゅう用")
+    t.expect_no_speech("最後")
+
+
+def rec_roundtrip(t, box):
+    """ろくおん → とめる → じぶんの声が 押せる まで"""
+    t.expect_visible(box + " .app-rec")
+    t.click(box + " .app-rec-btn", wait=300)
+    t.page.wait_for_function(f"() => document.querySelector('{box} .app-rec').dataset.state === 'recording'",
+                             timeout=4000)
+    t.wait(400)
+    t.click(box + " .app-rec-btn", wait=400)
+    t.page.wait_for_function(f"() => !document.querySelector('{box} .app-rec-play').disabled", timeout=4000)
+
+
+def help_and_board(t, help_sel="#btn-help"):
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.click(help_sel)
+    t.expect_visible(".app-help-modal.show")
+    t.expect_text(".app-help-body", "先生用")
+    t.expect_text(".app-help-body", "ろくおん")
+    t.page.keyboard.press("Escape")
+    t.wait(200)
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+
+
+@scenario("g4_u3: 新部品(ろくおん・黒板・使い方)", mic=True, height=1400)
+def _(t):
+    t.open("apps/g4_u3_days.html")
+    help_and_board(t)
+    days_build(t)          # 黒板モードの まま つくる(ドラッグも)
+    t.click(".app-board-btn")
+    t.click("#btn-present")
+    rec_roundtrip(t, "#rec-present")
+    log = t.click_say("#rec-present .app-rec-model")
+    t.eq(log, ["I play soccer on Mondays.", "I play the piano on Mondays.", "I read books on Fridays."], "お手本")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u3: 先生用せってい(活動を 足す/けす)")
+def _(t):
+    t.open("apps/g4_u3_days.html")
+    st = lambda: t.js("() => window.__daysState()")  # noqa: E731
+    t.js("() => localStorage.setItem('g4u3_days_week_v1', JSON.stringify([['soccer'],[],[],[],[],[],[]]))")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u3_days', l:{
+        acts:[ ['play the piano'], ['play baseball', 'baseball.jpg', '⚾'], ['dance', '', '💃', 'dance class'] ] } })""")
+    t.open("apps/g4_u3_days.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-build")
+    t.eq(t.js("() => [...document.querySelectorAll('#pal-grid .d-pal-card')].map(c => c.dataset.aid)"),
+         ["piano", "play baseball", "dance"], "活動カード")
+    # けされた soccer も ほぞんした 1週間には のこる
+    t.expect_text('#week-grid .d-day[data-day="0"]', "play soccer")
+    t.click('#pal-grid .d-pal-card[data-aid="play baseball"] .d-pal-word')
+    t.click('#week-grid .d-day[data-day="1"] .d-day-head')
+    t.click('#pal-grid .d-pal-card[data-aid="dance"] .d-pal-word')
+    t.click('#week-grid .d-day[data-day="2"] .d-day-head')
+    t.eq(st()["week"], [["soccer"], ["play baseball"], ["dance"], [], [], [], []], "1週間")
+    t.click("#btn-present")
+    t.eq(t.js("() => [...document.querySelectorAll('#present-list .d-present-line span')].map(e => e.textContent)"),
+         ["I play soccer on Mondays.", "I play baseball on Tuesdays.", "I dance on Wednesdays."], "はっぴょう文")
+    t.click("#btn-home")
+    t.click("#mode-pair")
+    t.click("#btn-pair-setup-own")
+    t.eq(t.js("() => [...document.querySelectorAll('#pair-act-grid .d-pair-act-word')].map(e => e.textContent)"),
+         ["piano", "play baseball", "dance class"], "あてっこの ことば")
+    t.click("#pair-act-grid .d-pair-act", nth=2)
+    t.click("#pair-day-grid .d-pair-day", nth=2)
+    t.expect_text("#pair-question", "Do you have dance class on Wednesdays?")
+    t.click("#btn-pair-yes")
+    t.expect_text("#pair-result", "あたり")
+    t.expect_no_speech("最後")
