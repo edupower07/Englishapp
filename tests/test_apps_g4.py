@@ -387,3 +387,175 @@ def _(t):
     t.click("#btn-pair-yes")
     t.expect_text("#pair-result", "あたり")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 4 なんじ なにをする? 時計
+# ================================================================
+def clock_num(t, svg, h):
+    t.page.locator(f"#{svg} .ck-num[data-h='{h}'] text").dispatch_event("pointerdown")
+    t.wait(60)
+
+
+def clock_myday(t):
+    """わたしの1日時計: カードを おいて しょうかいまで"""
+    st = lambda: t.js("() => window.__clockState()")  # noqa: E731
+    t.click("#btn-home")
+    t.click("#mode-myday")
+    t.click("#myday-done")
+    t.expect_visible("#myday-msg")
+    t.click('#myday-pal .ck-pcard[data-id="wake"] .ck-pword')
+    t.eq(st()["myday"]["held"], "wake", "カードを えらぶ")
+    t.click('#myday-ringwrap .ck-slot[data-h="6"]')
+    t.expect_text("#myday-info", "I get up at 6:00.")
+    t.click_say("#myday-info .app-big-btn.blue", expect="I get up at 6:00.")
+    t.click('#myday-pal .ck-pcard[data-id="breakfast"] .ck-pword')
+    t.click('#myday-ringwrap .ck-slot[data-h="7"]')
+    t.click("#myday-pm")
+    t.click('#myday-pal .ck-pcard[data-id="bed"] .ck-pword')
+    t.click('#myday-ringwrap .ck-slot[data-h="9"]')
+    t.eq(st()["myday"]["plan"], {"AM": {"6": "wake", "7": "breakfast"}, "PM": {"9": "bed"}}, "1日の 計画")
+    t.click_say('#myday-pal .ck-pcard[data-id="tv"] .ck-say', expect="It's TV time.")
+    t.eq(st()["myday"]["held"], None, "🔊 で えらばれて しまう")
+    t.expect_no_speech("1日時計")
+    t.click("#myday-done")
+    t.eq(st()["screen"], "mydayIntro", "しょうかい画面")
+    return ["I get up at 6:00.", "I eat breakfast at 7:00.", "I go to bed at 9:00."]
+
+
+@scenario("g4_u4: うごかす→1日時計→きろく→こうはくせん→クイズ", height=1400)
+def _(t):
+    t.open("apps/g4_u4_clock.html")
+    st = lambda: t.js("() => window.__clockState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    t.click("#mode-free")
+    t.expect_text("#free-digital", "8:00 AM")
+    t.expect_text("#free-actphrase", "It's school time.")
+    t.click("#free-next")
+    t.expect_text("#free-digital", "9:00 AM")
+    t.expect_text("#free-actphrase", "It's nine o'clock.")
+    clock_num(t, "free-svg", 7)
+    t.click("#free-pm")
+    t.expect_text("#free-actphrase", "It's TV time.")
+    t.expect_no_speech("とけいを うごかす")
+    t.click_say("#free-say", expect="It's seven o'clock. It's TV time.")
+    t.check_390()
+
+    sentences = clock_myday(t)
+    got = t.js("() => [...document.querySelectorAll('#intro-list .ck-infosentence')].map(e => e.textContent)")
+    t.eq(got, sentences, "しょうかい文")
+    t.eq(st()["myday"]["saved"], 1, "ほぞん")
+    t.expect_no_speech("しょうかい画面")
+    t.click_say("#intro-list .ck-say", nth=2, expect="I go to bed at 9:00.")
+    t.reset_speech()
+    t.click("#intro-say-all")
+    t.wait(3800)
+    t.eq(t.spoken(), sentences, "ぜんぶ きく")
+    t.reset_speech()
+    t.check_390()
+    t.click("#btn-intro-saved")
+    t.eq(t.count("#saved-grid .ck-savedcard .ck-savedchip"), 3, "きろくの カード")
+    t.click("#btn-saved-new")
+    t.eq(st()["screen"], "myday", "きろく → つくる")
+    t.click("#myday-fill")
+    t.eq(len(st()["myday"]["plan"]["AM"]) + len(st()["myday"]["plan"]["PM"]), 12, "サンプル")
+    t.click("#myday-clear")
+    t.eq(st()["myday"]["plan"], {"AM": {}, "PM": {}}, "ぜんぶ けす")
+
+    # こうはくせん
+    t.click("#btn-home")
+    t.click("#mode-battle")
+    tg = st()["battle"]["target"]
+    t.expect_text("#battle-target-sub", tg["label"])
+    t.click_say("#battle-say", expect=tg["phrase"])
+    t.click("#battle-white-go")
+    if tg["hour"] != 12 or tg["ampm"] != "AM":
+        t.expect_text("#battle-msg", "しろチーム、もういちど")
+    clock_num(t, "battle-red-svg", tg["hour"])
+    t.click("#battle-red-" + tg["ampm"].lower())
+    t.click("#battle-red-go")
+    t.eq(st()["battle"]["score"]["red"], 1, "あかの とくてん")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#battle-next")
+    t.click("#battle-reset")
+    t.eq(st()["battle"]["score"], {"red": 0, "white": 0}, "リセット")
+    t.check_390()
+
+    # クイズ 5もん(2もんめは まちがえる)
+    t.click("#btn-home")
+    t.click("#mode-quiz")
+    t.click("#quiz-pick-5")
+    for i in range(5):
+        q = st()["quiz"]["list"][i]
+        if q["type"] == "listen":
+            t.expect_visible("#quiz-listen-btn")
+            t.click_say("#quiz-listen-btn", expect=q["item"]["phrase"])
+        else:
+            t.expect_text("#quiz-qcard", q["item"]["phrase"])
+        if i != 1:
+            clock_num(t, "quiz-svg", q["item"]["hour"])
+            t.click("#quiz-" + q["item"]["ampm"].lower())
+        else:
+            clock_num(t, "quiz-svg", q["item"]["hour"] % 12 + 1)
+        t.click("#quiz-check")
+        t.expect_text("#quiz-feedback", "⭕" if i != 1 else "❌")
+        t.click("#quiz-check")
+    t.eq(st()["quiz"]["score"], 4, "せいかい")
+    t.expect_text("#quiz-qcard", "5もんちゅう 4もん せいかい")
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u4: 新部品(ろくおん・黒板・使い方)", mic=True, height=1400)
+def _(t):
+    t.open("apps/g4_u4_clock.html")
+    st = lambda: t.js("() => window.__clockState()")  # noqa: E731
+    help_and_board(t)
+    # 黒板モード(ズーム中)でも はりを ドラッグで 3時に できる
+    t.click("#mode-free")
+    box = t.page.locator("#free-svg").bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    t.page.mouse.move(cx, cy - box["height"] * 0.3)
+    t.page.mouse.down()
+    t.page.mouse.move(cx + box["width"] * 0.15, cy - box["height"] * 0.2)
+    t.page.mouse.move(cx + box["width"] * 0.3, cy)
+    t.page.mouse.up()
+    t.eq(st()["free"]["hour"], 3, "黒板モードで はりを ドラッグ")
+    sentences = clock_myday(t)
+    t.click(".app-board-btn")
+    rec_roundtrip(t, "#rec-intro")
+    log = t.click_say("#rec-intro .app-rec-model")
+    t.eq(log, sentences, "お手本")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u4: 先生用せってい(せいかつカードを かえる)")
+def _(t):
+    t.open("apps/g4_u4_clock.html")
+    st = lambda: t.js("() => window.__clockState()")  # noqa: E731
+    # けされる カード(wake)を つかった 下書き
+    t.js("() => localStorage.setItem('g4u4_clock_draft', JSON.stringify({ AM:{ '6':'wake' }, PM:{} }))")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u4_clock', l:{
+        schedule:[ ['Breakfast Time', null, null, '8'], ['Club Time', 'club.jpg', '🎸', '4', 'pm', 'go to my club'],
+                   ['Bad Time', '', '❓', 'x'], ['Lunch Time'] ] } })""")
+    t.open("apps/g4_u4_clock.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-myday")
+    t.eq(t.js("() => [...document.querySelectorAll('#myday-pal .ck-pword')].map(e => e.textContent)"),
+         ["Breakfast Time", "Club Time", "Lunch Time"], "せいかつカード(じこくが よめない カードは 出ない)")
+    t.eq(t.count('#myday-ringwrap .ck-slot[data-h="6"].filled'), 1, "けされた カードの 下書きも のこる")
+    t.click("#myday-fill")
+    t.eq(st()["myday"]["plan"], {"AM": {"6": "wake", "8": "breakfast"}, "PM": {"4": "Club Time", "12": "lunch"}},
+         "サンプルは 先生の じこく")
+    t.click("#myday-done")
+    t.eq(t.js("() => [...document.querySelectorAll('#intro-list .ck-infosentence')].map(e => e.textContent)"),
+         ["I get up at 6:00.", "I eat breakfast at 8:00.", "I eat lunch at 12:00.", "I go to my club at 4:00."],
+         "しょうかい文")
+    t.click("#btn-home")
+    t.click("#mode-free")
+    clock_num(t, "free-svg", 4)
+    t.click("#free-pm")
+    t.expect_text("#free-actphrase", "It's club time.")
+    t.click_say("#free-say", expect="It's four o'clock. It's club time.")
+    t.expect_no_speech("最後")
