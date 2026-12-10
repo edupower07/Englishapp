@@ -224,6 +224,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
         <div style="text-align:center;font-weight:800;font-size:.8rem;color:var(--sub);margin-top:6px" id="map-note"></div>
       </div>
     </div>
+    <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-poster"></div>
     <div class="actions">
       <button class="big-btn" id="btn-speak-all">🔊 ぜんぶ読み上げ</button>
       <button class="big-btn" id="btn-again-try" style="background:var(--green)">🔁 もういちど言ってみよう</button>
@@ -305,10 +307,19 @@ const COUNTRIES = [
   { en:"India", flag:"🇮🇳", x:330, y:125,
     sees:["the Taj Mahal","elephants","colorful festivals"], eats:["curry","naan","chai"] },
 ];
-const ADJECTIVES = [
+/* 「どんな国?」の ことばは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   COUNTRIES は 地図の ピン位置(x, y)や 見どころと 組に なっているので、ここを 書きかえてください。 */
+const CFG = AppUI.config({
+  id: "g6_u3_countryposter",
+  title: "世界の国紹介ポスター",
+  lists: {
+    adjective: { label: "どんな国?(ようす)", base: ["en"], min: 2, max: 12, items: [
   { en:"beautiful" }, { en:"famous" }, { en:"exciting" },
-  { en:"delicious" }, { en:"big" }, { en:"wonderful" },
-];
+  { en:"delicious" }, { en:"big" }, { en:"wonderful" }
+    ]}
+  }
+});
+const ADJECTIVES = CFG.list("adjective");
 
 // ============================================================
 // 音声(共通キット経由。🔊 を おしたときだけ 鳴らす)
@@ -458,6 +469,8 @@ $("po-lines").addEventListener("click", e => {
   speak(posterLines()[+el.dataset.i]);
 });
 $("btn-speak-all").addEventListener("click", () => speakQueue(posterLines()));
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-poster", { model: () => posterLines() });
 $("btn-print").addEventListener("click", () => window.print());
 $("btn-copy").addEventListener("click", async () => {
   const text = posterLines().join("\n");
@@ -478,8 +491,8 @@ $("btn-restart").addEventListener("click", () => { try{ speechSynthesis.cancel()
 // 👀 を おしたときだけ 4秒 見えて、また かくれる。
 // 国旗と 国の名前は 出す人にも 見せない(言ってしまわないように)。
 // ============================================================
-const QZ_PEEK_MS = 4000;
-let qzSecret = null, qzTimer = null, qzSolved = false;
+let qzSecret = null, qzSolved = false;
+let qzPeek = null;   // AppUI.peek(下で つくる)
 let qzTotal = 0, qzOk = 0, qzCombo = 0;
 function qzLines(c){
   return [
@@ -509,18 +522,13 @@ function qzDrawSecret(revealed){
   });
   box.appendChild(wrap);
 }
-function qzMask(){
-  clearTimeout(qzTimer);
-  $("qz-peek").textContent = "👀 見る";
-  qzDrawSecret(qzSolved);
-}
+function qzMask(){ if(qzPeek) qzPeek.close(); }
 function qzDrawScore(){
   $("qz-total").textContent = String(qzTotal);
   $("qz-ok").textContent = String(qzOk);
   $("qz-combo").textContent = String(qzCombo);
 }
 function qzNext(){
-  clearTimeout(qzTimer);
   const pool = COUNTRIES.filter(c => c !== qzSecret);
   qzSecret = pool[Math.floor(Math.random() * pool.length)];
   qzSolved = false;
@@ -529,8 +537,7 @@ function qzNext(){
   $("qz-judge").textContent = ""; $("qz-judge").className = "qz-judge";
   $("qz-after").classList.add("hidden");
   $("qz-flags").querySelectorAll(".flag-card").forEach(x => x.classList.remove("ok", "ng"));
-  $("qz-peek").textContent = "👀 見る";
-  qzDrawSecret(false);
+  qzPeek.close();
 }
 function qzBuildFlags(){
   const box = $("qz-flags");
@@ -552,8 +559,7 @@ function qzAnswer(c, el){
     qzDrawScore();
     el.classList.add("ok");
     sfx("correct");
-    clearTimeout(qzTimer);
-    qzDrawSecret(true);
+    qzPeek.close();   // せいかいで 見えたままに(qzSolved)
     $("qz-judge").textContent = `せいかい! It's ${c.en}!`;
     $("qz-judge").className = "qz-judge ok";
     $("qz-after").classList.remove("hidden");
@@ -569,13 +575,10 @@ function qzAnswer(c, el){
     $("qz-judge").className = "qz-judge ng";
   }
 }
-$("qz-peek").addEventListener("click", () => {
-  if(!qzSecret) return;
-  sfx("tap");
-  clearTimeout(qzTimer);
-  qzDrawSecret(true);
-  $("qz-peek").textContent = "👀 見ています…";
-  qzTimer = setTimeout(qzMask, QZ_PEEK_MS);
+qzPeek = AppUI.peek({
+  button: "#qz-peek",
+  enabled: () => !!qzSecret,
+  render: open => qzDrawSecret(open || qzSolved)
 });
 $("qz-next").addEventListener("click", () => { sfx("pop"); qzNext(); });
 $("qz-say").addEventListener("click", () => {
@@ -617,36 +620,19 @@ document.getElementById("btn-again-try").addEventListener("click", () => {
 });
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3><p>しらべた国の 見どころを 英語で しょうかいする ポスターを つくり、2人組で 「どの国か」を あてっこする アプリです。</p><h4>🌍 国紹介ポスターを つくる</h4><ol><li>国と 見どころ・食べもの・ようすを えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> しょうかいしてみる</li><li>お手本と くらべる。「文をコピー」で Canva などにも つかえます</li></ol><h4>🕵️ どの国かな？（2人ぐみ）</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつの国の 見どころを 4秒だけ 見る</li><li>国の名前は 言わずに <b>You can see 〜. / You can eat 〜.</b> で つたえる</li><li><b>あてる人</b>が 国旗から えらぶ</li></ol><div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。あてっこでは 出す人にも <b>国旗と国名を 見せません</b>。見どころだけが 手がかりなので、英語で 言うほかに つたえる方法が ありません。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>しらべた国の 見どころを 英語で しょうかいする ポスターを つくり、2人組で 「どの国か」を あてっこする アプリです。</p>' +
+  '<h4>🌍 国紹介ポスターを つくる</h4><ol><li>国と 見どころ・食べもの・ようすを えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> しょうかいしてみる</li><li>お手本と くらべる。🎙 ろくおん で じぶんの声と お手本を 聞きくらべる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li><li>「文をコピー」で Canva などにも つかえます</li></ol>' +
+  '<h4>🕵️ どの国かな？（2人ぐみ）</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつの国の 見どころを 4秒だけ 見る</li><li>国の名前は 言わずに <b>You can see 〜. / You can eat 〜.</b> で つたえる</li><li><b>あてる人</b>が 国旗から えらぶ</li></ol>' +
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。あてっこでは 出す人にも <b>国旗と国名を 見せません</b>。見どころだけが 手がかりなので、英語で 言うほかに つたえる方法が ありません。<br>フッタの「⚙️ 先生用」で 「どんな国?(ようす)」の ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
+
 </body>
 </html>
