@@ -313,5 +313,11 @@ document.getElementById("pdq-grid").innerHTML = PDQ.map(p => `
 
 render("all");
 </script>
+<script>
+/* オフライン対応: ポータルを ひらいたときに sw.js を 登録して、全アプリを ためておく(file:// では 何もしない) */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+</script>
 </body>
 </html>

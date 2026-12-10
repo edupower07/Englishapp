@@ -215,6 +215,79 @@
     </div>
   </section>
 
+
+  <!-- ============ 2026年12月に 足した 部品 ============ -->
+  <section class="demo-sec" id="sec-say">
+    <h2>🔊 AppUI.sayButton / AppUI.sayLines</h2>
+    <p class="demo-note">押したときだけ 読む 🔊 ボタンと、行ごとに 🔊 が つく 英文リスト。発話は かならず speak / speakQueue 経由。</p>
+    <div class="app-btn-row" id="say-row"></div>
+    <div id="say-lines" style="max-width:560px;margin:12px auto 0"></div>
+  </section>
+
+  <section class="demo-sec" id="sec-peek">
+    <h2>👀 AppUI.peek(のぞき見)</h2>
+    <p class="demo-note">ふだんは かくれていて、👀 を 押すと <b>4秒だけ</b> 見えて また かくれる お題。
+      <span class="demo-code">target</span> を わたすと キットが かくし、<span class="demo-code">render(open)</span> を わたすと 自分で かく。</p>
+    <div class="demo-flexbox" style="justify-content:center">
+      <div style="text-align:center">
+        <div id="peek-target" data-peek-mask="🙈 かくれています" style="min-width:220px;min-height:120px;border:4px dashed var(--yellow);border-radius:18px;display:flex;align-items:center;justify-content:center;background:#fffdf3">
+          <span id="peek-word" style="font-family:var(--app-font-display);font-size:2rem">banana</span>
+        </div>
+        <div class="app-btn-row" style="margin-top:10px"><button type="button" class="app-big-btn sm yellow" id="btn-peek">👀 見る</button></div>
+      </div>
+      <div style="text-align:center">
+        <div id="peek-render" style="min-width:220px;min-height:120px;border:4px dashed var(--blue);border-radius:18px;display:flex;align-items:center;justify-content:center;background:#f5f6ff;font-weight:800"></div>
+        <div class="app-btn-row" style="margin-top:10px"><button type="button" class="app-big-btn sm blue" id="btn-peek2">👀 見る</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo-sec" id="sec-iv">
+    <h2>🎤 AppUI.interview(名前 + He / She)</h2>
+    <p class="demo-note">インタビュー活動の 名前らん。<span class="demo-code">who.name()</span> は 英字だけ・先頭大文字に そろえる。</p>
+    <div id="iv-demo"></div>
+    <p class="demo-note" id="iv-out" style="text-align:center">→</p>
+  </section>
+
+  <section class="demo-sec" id="sec-rec">
+    <h2>🎙 AppUI.recorder(ろくおん → さいせい → お手本と 聞きくらべ)</h2>
+    <p class="demo-note">録音は この端末の メモリの中だけ(外へ 送らない)。マイクが 使えない 端末では 何も いわずに かくれる。</p>
+    <p style="text-align:center;font-family:var(--app-font-display);font-size:1.2rem">I like soccer.</p>
+    <div id="rec-demo"></div>
+    <p class="demo-note" id="rec-state" style="text-align:center"></p>
+  </section>
+
+  <section class="demo-sec" id="sec-keyed">
+    <h2>🫥 AppUI.whiteOut / .app-card-art.keyed(白ぬき)</h2>
+    <p class="demo-note">絵カードの 白い紙だけを すきとおらせる SVG フィルタ。<span class="demo-code">.cutout</span>(乗算)と ちがい、
+      暗い 背景でも 絵が しずまず、祖先に transform が あっても こわれない。</p>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center">
+      <div style="text-align:center"><div class="demo-note">そのまま</div>
+        <div id="ko-plain" style="width:150px;padding:10px;background:#2d3436;border-radius:16px"></div></div>
+      <div style="text-align:center"><div class="demo-note">.cutout(乗算)</div>
+        <div id="ko-cut" style="width:150px;padding:10px;background:#2d3436;border-radius:16px"></div></div>
+      <div style="text-align:center"><div class="demo-note">.keyed(白ぬき)</div>
+        <div id="ko-keyed" style="width:150px;padding:10px;background:#2d3436;border-radius:16px;transform:rotate(-4deg)"></div></div>
+    </div>
+  </section>
+
+  <section class="demo-sec" id="sec-board">
+    <h2>🖥 AppUI.boardMode(電子黒板モード)</h2>
+    <p class="demo-note">ヘッダの「🖥 大きく」で <span class="demo-code">&lt;html data-board="on"&gt;</span> に なり、main が
+      <span class="demo-code">--app-board-zoom</span>(既定 1.3)倍に なる。状態は localStorage に のこる。はば 700px 未満では 大きく しない。</p>
+    <p class="demo-note" id="board-state">board: off</p>
+  </section>
+
+  <section class="demo-sec" id="sec-cfg">
+    <h2>⚙️ AppUI.config(先生用せってい・URL・QR)</h2>
+    <p class="demo-note">アプリが「編集できる 語彙リスト」を 宣言すると、URL の <span class="demo-code">#cfg=…</span> から 上書きを 読み、
+      先生用パネル(フッタの ⚙️)で 語の 追加・削除・ならべかえ・絵カード名の 指定が できる。QR は キット内蔵の 生成器。</p>
+    <div class="app-grid" id="cfg-grid" style="--app-min-col:130px"></div>
+    <div class="app-btn-row" style="margin-top:12px"><button type="button" class="app-big-btn sm purple" id="btn-cfg-open">⚙️ パネルを ひらく</button></div>
+    <p class="demo-note" id="cfg-state" style="text-align:center"></p>
+    <div style="text-align:center" id="qr-demo"></div>
+  </section>
+
   <section class="demo-sec">
     <h2>📝 実行ログ(evaluate 検証用)</h2>
     <div id="log-box">ready.</div>
@@ -412,6 +485,81 @@
         bowl.appendChild(e);
       });
   })();
+
+
+  // ================= 2026年12月に 足した 部品 =================
+  // ---- sayButton / sayLines ----
+  document.getElementById('say-row').appendChild(AppUI.sayButton('Hello!', { aria:'Hello を きく' }));
+  document.getElementById('say-row').appendChild(
+    AppUI.sayButton(['How are you?', "I'm fine, thank you."], { className:'app-big-btn sm blue', label:'🔊 2つ つづけて', aria:'会話を きく' }));
+  AppUI.sayLines('#say-lines', ["I'm from Japan.", 'I like soccer.', { text:'My birthday is May 5th.', say:'My birthday is May fifth.' }]);
+
+  // ---- peek ----
+  window.__peekA = AppUI.peek({ button:'#btn-peek', target:'#peek-target' });
+  window.__peekB = AppUI.peek({
+    button:'#btn-peek2', ms:4000,
+    render: function(open){ document.getElementById('peek-render').textContent = open ? '🍎 apple' : '🙈 かくれています'; },
+    onOpen: function(){ log('peek open'); }, onClose: function(){ log('peek close'); }
+  });
+
+  // ---- interview ----
+  var who = AppUI.interview('#iv-demo', { placeholder:'Kenta', onChange: function(){
+    document.getElementById('iv-out').textContent = '→ ' + (who.name() ? 'This is ' + who.name() + '. ' + who.hs() + ' likes soccer.' : '');
+  }});
+  window.__who = who;
+
+  // ---- recorder ----
+  window.__rec = AppUI.recorder('#rec-demo', {
+    model: 'I like soccer.', maxSec: 10,
+    onState: function(s){ document.getElementById('rec-state').textContent = 'state: ' + s; }
+  });
+
+  // ---- whiteOut ----
+  (function(){
+    var a = AppUI.cardArt('cap.jpg', '🧢'); document.getElementById('ko-plain').appendChild(a);
+    var b = AppUI.cardArt('cap.jpg', '🧢'); b.classList.add('cutout'); document.getElementById('ko-cut').appendChild(b);
+    var c = AppUI.cardArt('cap.jpg', '🧢'); AppUI.whiteOut(c); document.getElementById('ko-keyed').appendChild(c);
+  })();
+
+  // ---- boardMode ----
+  window.__board = AppUI.boardMode();
+  function paintBoard(){ document.getElementById('board-state').textContent = 'board: ' + (__board.on() ? 'on' : 'off'); }
+  if (__board.button) __board.button.addEventListener('click', paintBoard);
+  paintBoard();
+
+  // ---- config ----
+  window.__cfg = AppUI.config({
+    id: 'demo', title: 'デモ',
+    lists: {
+      fruits: { label:'くだもの', min:2, max:12, items:[
+        { en:'apple', img:'apple.jpg', emoji:'🍎' },
+        { en:'banana', img:'banana.jpg', emoji:'🍌' },
+        { en:'strawberry', img:'strawberry.jpg', emoji:'🍓' },
+        { en:'grapes', img:'grapes.jpg', emoji:'🍇' }
+      ]},
+      colors: { label:'いろ', min:1, max:8, fields:{ hex:'色コード' }, items:[
+        { en:'red', img:null, emoji:'🟥', hex:'#e74c3c' },
+        { en:'blue', img:null, emoji:'🟦', hex:'#3498db' }
+      ], derive: function(it){ return { hex:'#888888' }; } }
+    }
+  });
+  (function(){
+    var grid = document.getElementById('cfg-grid');
+    __cfg.list('fruits').forEach(function(f){
+      var card = document.createElement('div'); card.className = 'app-card'; card.setAttribute('data-en', f.en);
+      var w = document.createElement('div'); w.className = 'app-card-img'; w.appendChild(AppUI.cardImg(f.img, f.emoji));
+      var l = document.createElement('div'); l.className = 'app-card-label'; l.textContent = f.en;
+      card.appendChild(w); card.appendChild(l); grid.appendChild(card);
+    });
+    document.getElementById('cfg-state').textContent =
+      (__cfg.active ? '先生の せってい 使用中' : 'さいしょの ことば') + (__cfg.error ? '(' + __cfg.error + ')' : '');
+    document.getElementById('btn-cfg-open').addEventListener('click', function(){ __cfg.open(); });
+    document.getElementById('qr-demo').innerHTML = AppUI.qrSvg('https://edupower07.github.io/Englishapp/', { scale:3 });
+  })();
+
+  // ---- 使い方(setupHelp は ヘッダに ボタンを 足す。ここでは 既存の ? ボタンとは べつに) ----
+  window.__help = AppUI.setupHelp('<h3>❓ 新しい部品</h3><p>AppUI.setupHelp で つくった 使い方です。</p><div class="ah-tip">💡 旧式の ah-tip も そのまま 使えます。</div>',
+    { title:'このデモの使い方(setupHelp)', icon:'❓' });
 
   log('demo.html initialized. AppUI keys: ' + Object.keys(AppUI).join(', '));
 })();
