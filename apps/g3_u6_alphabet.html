@@ -176,6 +176,8 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
       <button type="button" class="k-range-btn" data-r="second">N〜Z</button>
     </div>
     <p class="app-chip primary k-best-badge app-hidden" id="best-badge"></p>
+    <!-- 先生用せってい(このアプリは 画面いっぱいの 盤面なので フッタの 下ではなく ここに おく) -->
+    <div class="app-cfg-btn-wrap" style="padding-top:18px"><button type="button" class="app-cfg-btn" id="btn-cfg">⚙️ 先生用</button></div>
   </section>
 
   <!-- ============ かるた盤面(ひとり/でんしこくばん共通) ============ -->
@@ -193,7 +195,7 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
     </div>
     <div class="k-call-bar">
       <span class="k-call-word" id="hud-call">🔊 よく きいてね…</span>
-      <button type="button" class="app-nav-btn" id="btn-repeat">🔊 もういちど</button>
+      <button type="button" class="app-nav-btn" id="btn-repeat" data-say>🔊 もういちど</button>
     </div>
     <div class="k-board-wrap" id="board-wrap">
       <div class="k-board" id="board"></div>
@@ -205,7 +207,7 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
     <div class="app-hud">
       <span class="app-hud-chip" id="s-hud-left">だい1もん / 8もん</span>
       <span class="app-hud-chip primary" id="s-score">せいかい 0</span>
-      <button type="button" class="app-nav-btn" id="btn-repeat2">🔊 もういちど</button>
+      <button type="button" class="app-nav-btn" id="btn-repeat2" data-say>🔊 もういちど</button>
     </div>
     <div class="k-search-top">
       <div class="k-search-visual" id="search-visual"></div>
@@ -290,38 +292,48 @@ function comboBeep(combo){
 }
 
 /* ============================================================
-   1. データ(先生向け:ここを書きかえると内容を変更できます)
-   もじさがし用のことば(word の頭文字が正解になります)。
+   1. データ(先生向け: もじさがしの ことばは モードせんたくの「⚙️ 先生用」から かえて、
+   URL と QR で くばれます。ことばの 頭文字が 正解になります)
    img は Picture Dictionary の画像ファイル名(無ければ絵文字で表示)。
    ============================================================ */
-var SEARCH_WORDS = [
-  { word:"Apple",     emoji:"🍎", img:"apple.jpg" },
-  { word:"Banana",    emoji:"🍌", img:"banana.jpg" },
-  { word:"Cat",       emoji:"🐱", img:"cat.jpg" },
-  { word:"Dog",       emoji:"🐶", img:"dog.jpg" },
-  { word:"Elephant",  emoji:"🐘", img:"elephant.jpg" },
-  { word:"Fish",      emoji:"🐟", img:"fish.jpg" },
-  { word:"Gorilla",   emoji:"🦍", img:"gorilla.jpg" },
-  { word:"Hat",       emoji:"🎩", img:"hat.jpg" },
-  { word:"Ice cream", emoji:"🍦", img:"ice cream.jpg" },
-  { word:"Jet",       emoji:"✈️", img:"jet.jpg" },
-  { word:"King",      emoji:"👑", img:"king.jpg" },
-  { word:"Lion",      emoji:"🦁", img:"lion.jpg" },
-  { word:"Monkey",    emoji:"🐵", img:"monkey.jpg" },
-  { word:"Notebook",  emoji:"📓", img:"notebook.jpg" },
-  { word:"Orange",    emoji:"🍊", img:"orange_fruit.jpg" },
-  { word:"Pig",       emoji:"🐷", img:"pig.jpg" },
-  { word:"Queen",     emoji:"👸", img:"queen.jpg" },
-  { word:"Rabbit",    emoji:"🐰", img:"rabbit.jpg" },
-  { word:"Sun",       emoji:"☀️", img:"sun.jpg" },
-  { word:"Tiger",     emoji:"🐯", img:"tiger.jpg" },
-  { word:"Umbrella",  emoji:"☔", img:"umbrella.jpg" },
-  { word:"Violin",    emoji:"🎻", img:"violin.jpg" },
-  { word:"Watch",     emoji:"⌚", img:"watch_item.jpg" },
-  { word:"Xylophone", emoji:"🎹", img:"xylophone.jpg" },
-  { word:"Yo-yo",     emoji:"🪀", img:"yo-yo.jpg" },
-  { word:"Zebra",     emoji:"🦓", img:"zebra.jpg" }
-];
+var CFG = AppUI.config({
+  id: 'g3_u6_alphabet',
+  title: 'アルファベット大文字かるた',
+  button: '#btn-cfg',
+  lists: {
+    words: { label: 'もじさがしの ことば(頭文字が こたえ)', min: 4, max: 52, items: [
+  { en:"Apple",     emoji:"🍎", img:"apple.jpg" },
+  { en:"Banana",    emoji:"🍌", img:"banana.jpg" },
+  { en:"Cat",       emoji:"🐱", img:"cat.jpg" },
+  { en:"Dog",       emoji:"🐶", img:"dog.jpg" },
+  { en:"Elephant",  emoji:"🐘", img:"elephant.jpg" },
+  { en:"Fish",      emoji:"🐟", img:"fish.jpg" },
+  { en:"Gorilla",   emoji:"🦍", img:"gorilla.jpg" },
+  { en:"Hat",       emoji:"🎩", img:"hat.jpg" },
+  { en:"Ice cream", emoji:"🍦", img:"ice cream.jpg" },
+  { en:"Jet",       emoji:"✈️", img:"jet.jpg" },
+  { en:"King",      emoji:"👑", img:"king.jpg" },
+  { en:"Lion",      emoji:"🦁", img:"lion.jpg" },
+  { en:"Monkey",    emoji:"🐵", img:"monkey.jpg" },
+  { en:"Notebook",  emoji:"📓", img:"notebook.jpg" },
+  { en:"Orange",    emoji:"🍊", img:"orange_fruit.jpg" },
+  { en:"Pig",       emoji:"🐷", img:"pig.jpg" },
+  { en:"Queen",     emoji:"👸", img:"queen.jpg" },
+  { en:"Rabbit",    emoji:"🐰", img:"rabbit.jpg" },
+  { en:"Sun",       emoji:"☀️", img:"sun.jpg" },
+  { en:"Tiger",     emoji:"🐯", img:"tiger.jpg" },
+  { en:"Umbrella",  emoji:"☔", img:"umbrella.jpg" },
+  { en:"Violin",    emoji:"🎻", img:"violin.jpg" },
+  { en:"Watch",     emoji:"⌚", img:"watch_item.jpg" },
+  { en:"Xylophone", emoji:"🎹", img:"xylophone.jpg" },
+  { en:"Yo-yo",     emoji:"🪀", img:"yo-yo.jpg" },
+  { en:"Zebra",     emoji:"🦓", img:"zebra.jpg" }
+    ]}
+  }
+});
+/* アプリの 中では ことばを word で よぶ。頭文字が A〜Z で ない ことばは つかわない */
+var SEARCH_WORDS = CFG.list('words').map(function(w){ w.word = w.en; return w; })
+  .filter(function(w){ return /^[A-Za-z]/.test(w.word); });
 var SEARCH_COUNT = 8; // もじさがしの問題数
 
 /* ============================================================
@@ -726,16 +738,15 @@ var HELP =
   '<h4 style="margin:14px 0 4px;font-weight:800">🔍 もじさがし</h4>' +
   '<ul><li>絵と ことばを 見て(聞いて)、あたまの文字を さがそう</li></ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
-  '💡 <b>先生へ:</b> でんしこくばんモードは 電子黒板や 大きな画面に うつして、赤白 2チームが 交互に 代表者が 出て タップする対戦形式で ご利用ください。「ひとりで れんしゅう」の 自己ベストは この端末(ブラウザ)に ほぞんされます。' +
+  '💡 <b>先生へ:</b> でんしこくばんモードは 電子黒板や 大きな画面に うつして、赤白 2チームが 交互に 代表者が 出て タップする対戦形式で ご利用ください。「ひとりで れんしゅう」の 自己ベストは この端末(ブラウザ)に ほぞんされます。<br>' +
+  'モードせんたくの「⚙️ 先生用」で もじさがしの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。' +
   '</div>';
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    11. 初期化
    ============================================================ */
+AppUI.boardMode();
 show('scr-mode');
 updateBestBadge();
 

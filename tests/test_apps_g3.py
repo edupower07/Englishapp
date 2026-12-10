@@ -560,3 +560,145 @@ def _(t):
     t.eq(t.js("() => [...document.querySelectorAll('#c-tiles .sv-tile')].map(b => b.dataset.item)"),
          ["pizza", "sushi", "apples"], "たべもの")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 3年 Unit 6 アルファベット大文字かるた
+# (かるたは 読み上げが ゲームの 中心。モードカード(data-say)を おすと 出題を 読む)
+# ================================================================
+def g3u6_play_karuta(t, n, wrong_first=False):
+    ks = lambda: t.js("() => window.__karutaState()")  # noqa: E731
+    for i in range(n):
+        t.page.wait_for_function("() => window.__karutaState().target", timeout=4000)
+        tgt = ks()["target"]
+        t.eq(t.spoken(), [tgt], f"{i + 1}まいめの よみあげ")
+        t.reset_speech()
+        if i == 0 and wrong_first:
+            t.click(f'#board .k-tile:not([data-l="{tgt}"]):not(.k-taken)')
+            t.eq(ks()["combo"], 0, "お手つき")
+            t.expect_no_speech("お手つき")
+        t.click(f'#board .k-tile[data-l="{tgt}"]', wait=40)
+        t.page.wait_for_function(f"() => window.__karutaState().remaining === {n - i - 1}", timeout=4000)
+
+
+@scenario("g3_u6: ひとりで れんしゅう(A〜M)→じこベスト")
+def _(t):
+    ks = lambda: t.js("() => window.__karutaState()")  # noqa: E731
+    t.open("apps/g3_u6_alphabet.html")
+    t.expect_no_speech("起動")
+    t.click("#btn-help")
+    t.expect_visible(".app-help-modal.show")
+    t.expect_text(".app-help-body", "もじさがし")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    t.expect_no_speech("使い方")
+    t.click('.k-range-btn[data-r="first"]')
+    t.expect_no_speech("はんい")
+    t.click("#mode-personal")
+    t.eq(t.count("#board .k-tile"), 13, "A〜M の カード")
+    t.eq(sorted(t.js("() => [...document.querySelectorAll('#board .k-tile')].map(b => b.dataset.l)")),
+         list("ABCDEFGHIJKLM"), "カードの 文字")
+    t.wait(800)
+    tgt = ks()["target"]
+    t.click_say("#btn-repeat", expect=tgt)
+    t.click_say("#btn-repeat", expect=tgt)   # 2回目も 同じ 文字
+    t.js("() => { window.__speakLog.length = 0; window.__speakLog.push(window.__karutaState().target); }")
+    t.check_390()
+    g3u6_play_karuta(t, 13, wrong_first=True)
+    t.page.wait_for_function("() => window.__karutaState().screen === 'result'", timeout=4000)
+    t.expect_text("#res-title", "じこベスト")
+    t.ok(ks()["comboBest"] >= 12, "コンボ")
+    t.ok(ks()["best"] and ks()["best"]["ms"] > 0, "じこベストが 保存されない")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#btn-home2")
+    t.expect_text("#best-badge", "A〜M")
+    t.click('.k-range-btn[data-r="all"]')
+    t.expect_hidden("#best-badge")
+    t.expect_no_speech("最後")
+
+
+@scenario("g3_u6: でんしこくばん(N〜Z)→もじさがし")
+def _(t):
+    ks = lambda: t.js("() => window.__karutaState()")  # noqa: E731
+    t.open("apps/g3_u6_alphabet.html")
+    t.click('.k-range-btn[data-r="second"]')
+    t.click("#mode-board")
+    t.expect_visible("#scorebar")
+    t.expect_hidden("#hud-time")
+    g3u6_play_karuta(t, 13)
+    t.eq(ks()["teamScore"], {"red": 7, "white": 6}, "あか・しろ こうごに")
+    t.page.wait_for_function("() => document.getElementById('res-title').textContent.includes('かち')", timeout=4000)
+    t.expect_text("#res-title", "あかチームの かち")
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_no_speech("けっか")
+
+    # もじさがし(N〜Z: 8もん)
+    t.click("#btn-home2")
+    t.click("#mode-search")
+    t.eq(t.count("#board2 .k-tile"), 13, "N〜Z の カード")
+    for i in range(8):
+        t.page.wait_for_function(f"() => window.__karutaState().sIdx === {i}", timeout=4000)
+        word = t.text("#search-word").split(" starts with")[0]
+        t.ok(word[0].upper() in "NOPQRSTUVWXYZ", f"N〜Z の ことばでない: {word}")
+        t.eq(t.spoken(), [f"{word}! {word} starts with..."], "もじさがしの よみあげ")
+        t.reset_speech()
+        if i == 0:
+            t.click_say("#btn-repeat2", expect=f"{word}! {word} starts with...")
+            t.click(f'#board2 .k-tile:not([data-l="{word[0].upper()}"])')
+            t.expect_no_speech("まちがい")
+        t.click(f'#board2 .k-tile[data-l="{word[0].upper()}"]', wait=60)
+    t.page.wait_for_function("() => window.__karutaState().screen === 'result'", timeout=4000)
+    t.expect_text("#res-title", "8もん中 8もん")
+    t.js("() => AppUI.hideCelebrate()")
+    t.check_390()
+    t.click("#btn-home2")
+    t.expect_no_speech("最後")
+
+
+@scenario("g3_u6: 新部品(先生用せってい・黒板・使い方)")
+def _(t):
+    ks = lambda: t.js("() => window.__karutaState()")  # noqa: E731
+    t.open("apps/g3_u6_alphabet.html")
+    t.click("#btn-help")
+    t.expect_text(".app-help-body", "先生用")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    t.expect_visible("#scr-mode #btn-cfg[data-teacher]")
+    t.eq(t.count(".app-cfg-btn"), 1, "⚙️ 先生用 は 1つ")
+    t.expect_no_speech("新部品")
+    # 黒板モードでも 26まいの 盤面が 画面に おさまり、タップできる
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click("#mode-personal")
+    t.wait(900)
+    t.screenshot("g3_u6_board")
+    fit = t.js("""() => { const r = [...document.querySelectorAll('#board .k-tile')].map(e => e.getBoundingClientRect());
+        return { bottom: Math.max(...r.map(x => x.bottom)), right: Math.max(...r.map(x => x.right)), vh: innerHeight, vw: innerWidth }; }""")
+    t.ok(fit["bottom"] <= fit["vh"] + 1 and fit["right"] <= fit["vw"] + 1, f"盤面が 画面から はみ出す: {fit}")
+    tgt = ks()["target"]
+    t.click(f'#board .k-tile[data-l="{tgt}"]')
+    t.page.wait_for_function("() => window.__karutaState().remaining === 25", timeout=4000)
+    t.check_390()
+    t.click("#btn-home")
+    t.click(".app-board-btn")
+    t.reset_speech()
+
+    # 先生用せってい: もじさがしの ことばを 5つに(小文字で 足した ことば・頭文字が 文字でない ことばも)
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g3_u6_alphabet', l:{ words:[
+        ['Apple'], ['Cat'], ['bear', 'bear.jpg', '🐻'], ['Monkey'], ['3D glasses', '', '🕶'] ] } })""")
+    t.open("apps/g3_u6_alphabet.html#cfg=" + enc)
+    t.expect_text("#btn-cfg", "使用中")
+    t.click('.k-range-btn[data-r="first"]')
+    t.click("#mode-search")
+    seen = []
+    for i in range(4):
+        t.page.wait_for_function(f"() => window.__karutaState().sIdx === {i}", timeout=4000)
+        word = t.text("#search-word").split(" starts with")[0]
+        seen.append(word)
+        t.reset_speech()
+        t.click(f'#board2 .k-tile[data-l="{word[0].upper()}"]', wait=60)
+    t.eq(sorted(seen), ["Apple", "Cat", "Monkey", "bear"], "先生の ことば(頭文字が 文字でない ものは つかわない)")
+    t.page.wait_for_function("() => window.__karutaState().screen === 'result'", timeout=4000)
+    t.expect_text("#res-title", "4もん中 4もん")
+    t.js("() => AppUI.hideCelebrate()")
+    t.reset_speech()
