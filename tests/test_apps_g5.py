@@ -413,3 +413,148 @@ def _(t):
     t.click("#mode-pair")
     t.eq(t.count("#p-opts .pick"), 4, "ヒントクイズの せんたくし")
     t.check_390()
+
+
+
+# ================================================================
+# 5年 マイヒーロー紹介ジェネレーター
+# ================================================================
+def g5u4_pick_person(t, en):
+    t.page.locator("#person-grid .pick", has=t.page.locator(f".plabel:text-is('{en}')")).click()
+    t.wait(120)
+
+
+def g5u4_tap_ability(t, en, times=1):
+    for _ in range(times):
+        t.page.locator("#ability-grid .pick", has=t.page.locator(f".plabel:text-is('{en}')")).click()
+        t.wait(60)
+
+
+def g5u4_lines(t):
+    return t.js("() => [...document.querySelectorAll('#card-lines .hc-line')].map(e => e.textContent.replace('🔊', '').trim())")
+
+
+@scenario("g5_u4: ヒーロー→言ってみる→お手本→クイズ")
+def _(t):
+    t.open("apps/g5_u4_hero.html")
+    t.expect_no_speech("起動")
+    t.eq(t.count("#person-grid .pick"), 9, "人物")
+    g5u4_pick_person(t, "my grandmother")
+    t.expect_visible("#step-ability")
+    t.ok(t.js("() => document.getElementById('btn-make').disabled"), "はじめから すすめる")
+    g5u4_tap_ability(t, "swim")                 # ○
+    g5u4_tap_ability(t, "run fast", 2)          # ×
+    g5u4_tap_ability(t, "cook well", 3)         # ○→×→なし
+    g5u4_tap_ability(t, "play the piano")       # ○
+    t.eq(t.js("() => sel.can"), ["swim", "piano"], "できる")
+    t.eq(t.js("() => sel.cant"), ["runfast"], "できない")
+    t.expect_no_speech("えらぶ")
+    t.click("#btn-make")
+    t.expect_visible("#step-try")
+    t.expect_text("#try-icons", "⭕🏊")
+    t.expect_text("#try-icons", "❌🏃")
+    t.click(".aud-chip[data-a=f]")
+    t.click("#btn-check")
+    t.expect_visible("#step-card")
+    lines = g5u4_lines(t)
+    t.eq(lines, ["This is my grandmother.", "She can swim.", "She can play the piano.",
+                 "She can't run fast.", "My grandmother is my hero!"], "しょうかい文")
+    t.expect_no_speech("お手本 画面")
+    t.click_say("#card-lines .hc-line", nth=3, expect="She can't run fast.")
+    log = t.click_say("#btn-speak-all")
+    t.eq(log, [" ".join(lines)], "ぜんぶ読み上げ")
+    t.check_390()
+    t.click("#btn-again-try")
+    t.expect_visible("#step-try")
+    t.ok(t.text("#retry-mission").startswith("🎯"), "ミッション")
+    t.click("#btn-check")
+    t.click("#btn-to-quiz")
+    t.expect_visible("#step-quizshow")
+    t.click_say("#btn-who-say", expect="Who is this?")
+    for i in range(3):
+        t.click("#btn-hint")
+    t.eq(t.count("#hint-area .hint-line"), 3, "ヒント")
+    t.ok(t.js("() => document.getElementById('btn-hint').disabled"), "ヒントが おわらない")
+    t.expect_no_speech("ヒントを 出す")
+    t.click_say("#hint-area .hint-line", nth=2, expect="She can't run fast.")
+    t.click("#btn-reveal")
+    t.expect_text("#reveal-line", "This is my grandmother!")
+    t.expect_no_speech("せいかい発表")
+    t.click_say("#reveal-line", expect="This is my grandmother!")
+    t.check_390()
+    t.click("#btn-back2")
+    t.expect_visible("#step-ability")
+    t.click("#btn-restart")
+    t.expect_visible("#step-person")
+    t.expect_no_speech("最後")
+
+
+@scenario("g5_u4: 友だち(He/She を えらぶ)と じぶん")
+def _(t):
+    t.open("apps/g5_u4_hero.html")
+    g5u4_pick_person(t, "my friend")
+    t.expect_visible("#step-pron")
+    t.click("#step-pron .pron-row button[data-p=She]")
+    t.expect_visible("#step-ability")
+    g5u4_tap_ability(t, "dance well")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u4_lines(t), ["This is my friend.", "She can dance well.", "She is my hero!"], "友だち")
+    t.click("#btn-restart")
+    g5u4_pick_person(t, "me")
+    g5u4_tap_ability(t, "jump rope", 2)
+    t.click("#btn-quiz")
+    t.click("#btn-hint")
+    t.expect_text("#hint-area", "I can't jump rope.")
+    t.click("#btn-reveal")
+    t.expect_text("#reveal-line", "This is me!")
+    t.click("#btn-back2")
+    t.ok(t.js("() => document.getElementById('btn-make').disabled"), "えらびなおすと リセット")
+    g5u4_tap_ability(t, "swim")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u4_lines(t), ["This is me!", "I can swim."], "じぶん")
+    t.expect_no_speech("最後")
+
+
+
+@scenario("g5_u4: 新部品(キットのヘッダ・ろくおん・先生用せってい・黒板・使い方)", mic=True)
+def _(t):
+    t.open("apps/g5_u4_hero.html")
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.eq(t.count("header.app-header .app-header-actions #btn-app-help"), 1, "❓ 使い方 ボタン")
+    t.eq(t.count("header.app-header .app-board-btn"), 1, "🖥 大きく ボタン")
+    board_and_help(t, "#btn-app-help", must=("先生用", "ろくおん"))
+    g5u4_pick_person(t, "my father")
+    g5u4_tap_ability(t, "sing well")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    log = rec_roundtrip(t, "#rec-hero", n_model=3)
+    t.eq(log, ["This is my father.", "He can sing well.", "My father is my hero!"], "お手本")
+    t.expect_no_speech("新部品")
+    t.check_390()
+    cfg_open(t, "apps/g5_u4_hero.html", "g5_u4_hero", {
+        "person": [["my father"], ["my uncle", "", "🧔", "He"], ["my coach", "", "🏅", ""], ["Doraemon", "", "🤖", "He"]],
+        "ability": [["swim"], ["skate", "", "⛸️"], ["fly", "", "🕊️"]]})
+    t.eq(t.js("() => [...document.querySelectorAll('#person-grid .plabel')].map(e => e.textContent)"),
+         ["my father", "my uncle", "my coach", "Doraemon"], "人物の リスト")
+    g5u4_pick_person(t, "my uncle")
+    t.expect_visible("#step-ability")
+    g5u4_tap_ability(t, "skate")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u4_lines(t), ["This is my uncle.", "He can skate.", "My uncle is my hero!"], "足した 人")
+    t.click("#btn-restart")
+    g5u4_pick_person(t, "my coach")
+    t.expect_visible("#step-pron")
+    t.click("#step-pron .pron-row button[data-p=She]")
+    g5u4_tap_ability(t, "fly", 2)
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u4_lines(t), ["This is my coach.", "She can't fly.", "She is my hero!"], "He/She を えらぶ 人")
+    t.click("#btn-restart")
+    g5u4_pick_person(t, "Doraemon")
+    g5u4_tap_ability(t, "fly")
+    t.click("#btn-make")
+    t.click("#btn-check")
+    t.eq(g5u4_lines(t), ["This is Doraemon.", "He can fly.", "Doraemon is my hero!"], "my の つかない 人")
