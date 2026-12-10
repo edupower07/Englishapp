@@ -159,3 +159,120 @@ def _(t):
     t.eq(t.count(".app-cfg-modal.show .app-cfg-sec"), 4, "先生用パネルの リスト")
     t.page.keyboard.press("Escape")
     t.check_390()
+
+
+
+# ================================================================
+# 5年 Unit 2 バースデーカレンダー
+# ================================================================
+def g5u2_bdays(t):
+    return t.js("() => JSON.parse(localStorage.getItem('g5_birthday_list_v1') || '[]')")
+
+
+@scenario("g5_u2: インタビュー→カレンダー→クイズ→カード→登録")
+def _(t):
+    t.open("apps/g5_u2_birthday.html")
+    t.expect_no_speech("起動")
+    t.click("#mode-int")
+    t.click_say("#btn-int-say", expect="When is your birthday?")
+    t.click("#btn-int-add")
+    t.expect_text("#int-msg", "出席番号")
+    t.fill("#int-num", "5")
+    t.select("#int-month", "4")
+    t.select("#int-day", "15")
+    t.click("#btn-int-add")
+    t.expect_text("#int-msg", "5ばんさん")
+    t.fill("#int-num", "12")
+    t.select("#int-month", "12")
+    t.select("#int-day", "1")
+    t.click("#btn-int-add")
+    t.eq(g5u2_bdays(t), [{"num": 5, "month": 4, "day": 15}, {"num": 12, "month": 12, "day": 1}], "保存")
+    t.eq(t.count("#int-list .reg-chip"), 2, "チップ")
+    t.expect_no_speech("記録")
+    t.click_say("#int-list .reg-chip .say", nth=0, expect="My birthday is April 15th.")
+    t.check_390()
+
+    t.click("#btn-home")
+    t.click("#mode-cal")
+    t.eq(t.count("#year-grid .month-box"), 12, "12か月")
+    t.expect_text("#year-grid .month-box:nth-child(4)", "5ばん 15th")
+    t.expect_text("#year-grid .month-box:nth-child(12)", "12ばん 1st")
+    t.click_say("#year-grid .month-box .say", nth=11, expect="December")
+    t.expect_no_speech("カレンダー")
+    t.check_390()
+
+    t.click("#btn-home")
+    t.click("#mode-quiz")
+    t.expect_no_speech("クイズ")
+    q = t.text("#q-text")
+    ans = {"5": "April 15th", "12": "December 1st"}[q.split("ばん")[0]]
+    t.eq(t.count("#q-opts .q-opt"), 4, "せんたくし")
+    t.click_say("#btn-q-say", expect="When is your birthday?")
+    t.page.locator("#q-opts .q-opt", has_text=ans).first.click()
+    t.wait(150)
+    t.expect_text("#q-msg", f"My birthday is {ans}.")
+    t.expect_no_speech("クイズ 正解")
+    t.click("#btn-next-q")
+    t.eq(t.text("#q-msg"), "", "つぎの クイズ")
+
+    t.click("#btn-home")
+    t.click("#mode-card")
+    t.click_say("#btn-want-say", expect="What do you want for your birthday?")
+    t.ok(not t.visible("#bcard"), "はじめから カード")
+    n_gift = t.count("#gift-grid .gift-card")
+    t.eq(n_gift, 11, "ほしいもの")
+    t.page.locator("#gift-grid .gift-card", has_text="a racket").click()
+    t.wait(120)
+    t.expect_visible("#bcard")
+    t.expect_text("#bc-want", "I want a racket for my birthday.")
+    t.expect_no_speech("カード")
+    t.click_say("#btn-bc-hb", expect="Happy birthday!")
+    t.click_say("#btn-bc-want", expect="I want a racket for my birthday.")
+    t.check_390()
+
+    t.click("#btn-home")
+    t.click("#mode-reg")
+    t.eq(t.count("#reg-list .reg-chip"), 2, "登録 一覧")
+    t.fill("#reg-bulk", "3,7,7\n8、2、29\nだめな行")
+    t.click("#btn-bulk")
+    t.expect_text("#reg-msg", "2件")
+    t.eq(len(g5u2_bdays(t)), 4, "まとめて 登録")
+    t.click("#btn-export")
+    t.wait(200)
+    t.eq(t.js("() => document.getElementById('reg-bulk').value"), "3,7,7\n5,4,15\n8,2,29\n12,12,1", "書き出し")
+    t.click("#reg-list .reg-chip", nth=0)   # 月順の さいしょ(8ばん 2/29)を けす
+    t.eq(len(g5u2_bdays(t)), 3, "タップで 削除")
+    t.expect_no_speech("最後")
+
+
+@scenario("g5_u2: きょうの 誕生日バナー")
+def _(t):
+    t.open("apps/g5_u2_birthday.html")
+    t.js("() => { const d = new Date(); localStorage.setItem('g5_birthday_list_v1', JSON.stringify([{num:7, month:d.getMonth()+1, day:d.getDate()}])); }")
+    t.open("apps/g5_u2_birthday.html")
+    t.expect_text("#today-area", "7ばん")
+    t.expect_no_speech("バナー")
+    t.click_say("#today-area .say", expect="Happy birthday!")
+
+
+
+@scenario("g5_u2: 新部品(ろくおん・先生用せってい・黒板・使い方)", mic=True)
+def _(t):
+    t.open("apps/g5_u2_birthday.html")
+    t.click("#mode-card")
+    t.page.locator("#gift-grid .gift-card", has_text="a cap").click()
+    t.wait(120)
+    log = rec_roundtrip(t, "#rec-card", n_model=2)
+    t.eq(log, ["Happy birthday!", "I want a cap for my birthday."], "お手本")
+    board_and_help(t, "#btn-help", must=("先生用", "ろくおん"))
+    t.eq(t.count("#btn-app-help"), 0, "使い方ボタンが 2つ")
+    t.expect_no_speech("新部品")
+    cfg_open(t, "apps/g5_u2_birthday.html", "g5_u2_birthday", {
+        "gift": [["a cake"], ["a bike", "bicycle.jpg", "🚲"], ["a book", "", "📚"]]})
+    t.click("#mode-card")
+    t.eq(t.js("() => [...document.querySelectorAll('#gift-grid .gift-card .gl')].map(c => c.textContent)"),
+         ["a cake", "a bike", "a book"], "ほしいもの が 先生の リストに")
+    t.page.locator("#gift-grid .gift-card", has_text="a book").click()
+    t.wait(120)
+    t.click_say("#btn-bc-want", expect="I want a book for my birthday.")
+    t.check_390()

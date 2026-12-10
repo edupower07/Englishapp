@@ -241,6 +241,8 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
         <span id="bc-want"></span>
         <button type="button" class="say" id="btn-bc-want">🔊</button>
       </div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-card"></div>
     </div>
   </section>
 
@@ -254,11 +256,16 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
 <script src="../shared/app-ui.js"></script>
 <script>
 /* ============================================================
-   データ(先生向け:ここを書きかえると内容を変えられます)
+   データ(先生向け:ほしいものの リストは フッタの「⚙️ 先生用」から かえて、
+   URL と QR で くばれます)
    ============================================================ */
 const MONTHS = ["January","February","March","April","May","June",
                 "July","August","September","October","November","December"];
-const GIFTS = [
+const CFG = AppUI.config({
+  id: "g5_u2_birthday",
+  title: "バースデーカレンダー",
+  lists: {
+    gift: { label: "ほしいもの(a cake / new shoes の ように)", min: 2, max: 20, items: [
   { en:"a cake",         img:"cake.jpg",       emoji:"🎂" },
   { en:"a ball",         img:"ball.jpg",       emoji:"⚽" },
   { en:"new shoes",      img:"shoes.jpg",      emoji:"👟" },
@@ -270,7 +277,10 @@ const GIFTS = [
   { en:"flowers",        img:"flower.jpg",     emoji:"💐" },
   { en:"a dog",          img:"dog.jpg",        emoji:"🐶" },
   { en:"crayons",        img:"crayon.jpg",     emoji:"🖍️" },
-];
+    ]}
+  }
+});
+const GIFTS = CFG.list("gift");
 const STORAGE_KEY = "g5_birthday_list_v1";   /* 以前のデータをそのまま読めるよう キーは変えない */
 
 /* ============================================================
@@ -335,10 +345,8 @@ function renderToday(){
   box.className = "today-banner";
   const txt = document.createElement("span");
   txt.textContent = `🎉 Happy birthday! きょうは ${todays.map(b => b.num + "ばん").join("・")} さんの誕生日！ 🎂`;
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "say"; b.textContent = "🔊 きく";
-  b.addEventListener("click", () => { sfx("tap"); say("Happy birthday!"); });
-  box.appendChild(txt); box.appendChild(b);
+  box.appendChild(txt);
+  box.appendChild(AppUI.sayButton("Happy birthday!", { className:"say", label:"🔊 きく" }));
   area.appendChild(box);
 }
 
@@ -355,12 +363,9 @@ function renderChipList(elId, opts){
     label.textContent = `🎂 ${b.num}ばん ${b.month}/${b.day}`;
     chip.appendChild(label);
     if(opts.say){
-      const s = document.createElement("button");
-      s.type = "button"; s.className = "say";
+      const s = AppUI.sayButton(birthdaySentence(b), { className:"say", aria:"この誕生日を英語で聞く" });
       s.style.cssText = "border:none;background:transparent;font-size:1rem;cursor:pointer;min-height:40px";
-      s.textContent = "🔊";
-      s.setAttribute("aria-label", "この誕生日を英語で聞く");
-      s.addEventListener("click", ev => { ev.stopPropagation(); sfx("tap"); say(birthdaySentence(b)); });
+      s.addEventListener("click", ev => ev.stopPropagation());
       chip.appendChild(s);
     }
     if(opts.remove){
@@ -444,11 +449,8 @@ function renderCalendar(){
     const h = document.createElement("h3");
     const nm = document.createElement("span");
     nm.textContent = m;
-    const s = document.createElement("button");
-    s.type = "button"; s.className = "say"; s.textContent = "🔊";
-    s.setAttribute("aria-label", m + " を聞く");
-    s.addEventListener("click", () => { sfx("tap"); say(m); });
-    h.appendChild(nm); h.appendChild(s);
+    h.appendChild(nm);
+    h.appendChild(AppUI.sayButton(m, { className:"say", aria:m + " を聞く" }));
     box.appendChild(h);
     const days = document.createElement("div");
     days.className = "month-bdays";
@@ -558,6 +560,10 @@ $("btn-bc-want").addEventListener("click", () => {
   if(!selGift) return;
   sfx("tap"); say(`I want ${selGift} for my birthday.`);
 });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-card", {
+  model: () => selGift ? ["Happy birthday!", `I want ${selGift} for my birthday.`] : ["Happy birthday!"]
+});
 
 /* ============================================================
    ナビゲーション
@@ -590,16 +596,16 @@ const HELP = `
   <li>クイズは <b>インタビューで 集めた ぶんだけ</b> 出ます</li>
 </ul>
 <h4 style="margin:14px 0 4px;font-weight:800">💝 バースデーカード</h4>
-<ul><li><b>What do you want for your birthday?</b> — ほしいものを えらんで カードを つくろう</li></ul>
+<ul><li><b>What do you want for your birthday?</b> — ほしいものを えらんで カードを つくろう</li>
+  <li>カードの 🎙 ろくおん で じぶんの声を とって、お手本(🔊)と 聞きくらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ul>
 <div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">
   💡 <b>先生へ:</b> 誕生日は <b>氏名を使わず 出席番号だけ</b>で扱い、端末の中にだけ保存します（外部に送信しません）。
   クイズは 子どもが 実際に インタビューで 集めた 相手ぶんしか 出ないので、
-  「聞かないと あそべない」形に なっています。
+  「聞かないと あそべない」形に なっています。<br>
+  フッタの「⚙️ 先生用」で バースデーカードの ほしいものを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
 </div>`;
-$("btn-help").addEventListener("click", () => {
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
+AppUI.boardMode();
 
 fillSelects();
 renderGifts();
