@@ -188,6 +188,8 @@ main{ flex:1; display:flex; flex-direction:column; min-height:0; width:100%; }
       </div>
       <p class="tip">💡 ミッシングナンバーは「こうはく戦」をONにすると、赤白 交互に こたえて とくてんを きそえるよ。</p>
       <p class="foot-note">1〜20の数字に、ゲームを とおして なれしたしむ アプリです。</p>
+      <!-- 先生用せってい(このアプリは 画面いっぱいの レイアウトで フッタが ないので、ここに おく) -->
+      <div class="app-cfg-btn-wrap" style="padding-top:14px"><button type="button" class="app-cfg-btn" id="btn-cfg">⚙️ 先生用</button></div>
     </div>
   </section>
 
@@ -210,7 +212,7 @@ main{ flex:1; display:flex; flex-direction:column; min-height:0; width:100%; }
       </div>
 
       <div class="nq-ask-bar">
-        <button type="button" class="nq-say-btn" id="nq-say" aria-label="きく" title="きく(自分から聞きたいときだけ)">🔊</button>
+        <button type="button" class="nq-say-btn" id="nq-say" data-say aria-label="きく" title="きく(自分から聞きたいときだけ)">🔊</button>
         <div class="nq-ask" id="nq-ask">How many cats?</div>
       </div>
 
@@ -289,7 +291,6 @@ function say(text){ try{ if(window.AppUI && AppUI.speak) AppUI.speak(text); }cat
 function starsAt(x,y){ try{ if(window.AppUI && AppUI.stars) AppUI.stars(x,y); }catch(e){} }
 function celebrateFn(o){ try{ if(window.AppUI && AppUI.celebrate) AppUI.celebrate(o); }catch(e){} }
 function hideCelebrateFn(){ try{ if(window.AppUI && AppUI.hideCelebrate) AppUI.hideCelebrate(); }catch(e){} }
-function helpFn(html, opts){ try{ if(window.AppUI && AppUI.help) AppUI.help(html, opts); }catch(e){} }
 function shuffleArr(a){
   try{ if(window.AppUI && AppUI.shuffle) return AppUI.shuffle(a); }catch(e){}
   var b = a.slice();
@@ -310,11 +311,17 @@ function countdownFn(el, sec, onEnd){
 }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると内容を変更できます)
+   1. データ(先生向け: いくつクイズの 絵は モードせんたくの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+      ことばは 複数形(cats)で 入れてね。数字と レベルは ここを 書きかえてください)
    ============================================================ */
 var NUM_EN = ["","one","two","three","four","five","six","seven","eight","nine","ten",
   "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"];
-var COUNT_ITEMS = [
+var CFG = AppUI.config({
+  id: 'g3_u3_numbers',
+  title: 'すうじかくれんぼゲーム',
+  button: '#btn-cfg',
+  lists: {
+    items: { label: 'いくつクイズの 絵(複数形)', min: 2, max: 16, items: [
   { en:"cats",    img:"cat.jpg",    emoji:"🐱" },
   { en:"dogs",    img:"dog.jpg",    emoji:"🐶" },
   { en:"rabbits", img:"rabbit.jpg", emoji:"🐰" },
@@ -325,7 +332,10 @@ var COUNT_ITEMS = [
   { en:"balls",   img:"ball.jpg",   emoji:"⚽" },
   { en:"pencils", img:"pencil.jpg", emoji:"✏️" },
   { en:"fish",    img:"fish.jpg",   emoji:"🐟" }
-];
+    ]}
+  }
+});
+var COUNT_ITEMS = CFG.list('items');
 var LEVELS = [
   { id:1, label:'レベル1', ico:'🐢', desc:'じっと〜ゆっくり うごくよ<br>数字は 1〜10', range:10, speed:10,  timeSec:26, cls:'lv1' },
   { id:2, label:'レベル2', ico:'🚶', desc:'ふつうの はやさで うごくよ<br>数字は 1〜15', range:15, speed:55,  timeSec:20, cls:'lv2' },
@@ -484,8 +494,10 @@ function drawCountQuestion(){
   updateCountHud();
   $('nq-ask').textContent = 'How many ' + cq.item.en + '?';
   $('nq-msg').textContent = ''; $('nq-msg').className = 'nq-msg';
-  generateField(cq.answer, cq.item, cq.level.speed);
+  /* 先に こたえの ボタンを 出してから フィールドの 大きさを はかる
+     (ぎゃくだと ボタンの ぶん フィールドが ちぢみ、下の 絵が はみ出して かぞえられなくなる) */
   renderCountOptions();
+  generateField(cq.answer, cq.item, cq.level.speed);
   if(cq.timerHandle) cq.timerHandle.stop();
   $('nq-timer-val').textContent = cq.level.timeSec;
   cq.timerHandle = countdownFn($('nq-timer-val'), cq.level.timeSec, function(){
@@ -587,7 +599,7 @@ function buildMissingBoard(){
   var cells = '';
   for(var n=1;n<=nmRange;n++){
     cells +=
-      '<div class="nm-cell" data-n="' + n + '">' +
+      '<div class="nm-cell" data-n="' + n + '" data-say>' +   /* めくれていない カードは おすと 数を 読む */
         '<div class="app-flip-inner">' +
           '<div class="app-flip-front">' + n + '</div>' +
           '<div class="app-flip-back">❓</div>' +
@@ -774,8 +786,7 @@ $('btn-home').addEventListener('click', function(){
   cleanupCount();
   showScreen('scr-mode');
 });
-$('btn-help').addEventListener('click', function(){
-  helpFn(
+AppUI.setupHelp(
     '<p>1〜20の数字に、ゲームを とおして なれしたしむ アプリです。</p>' +
     '<h4 style="margin:12px 0 4px;font-weight:800">🐱 いくつクイズ</h4>' +
     '<ul>' +
@@ -789,14 +800,15 @@ $('btn-help').addEventListener('click', function(){
     '<li>「こうはく戦」を ONにすると、赤白 交互に こたえて とくてんを きそいます。</li>' +
     '</ul>' +
     '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;margin-top:10px;font-weight:700;font-size:.85rem;line-height:1.8">' +
-    '💡 🔊ボタンは じぶんが 聞きたいときだけ おそう。アプリは かってに しゃべらないよ。</div>',
-    { title: 'すうじかくれんぼゲーム つかいかた' }
-  );
-});
+    '💡 🔊ボタンは じぶんが 聞きたいときだけ おそう。アプリは かってに しゃべらないよ。<br>' +
+    '先生向け: いくつクイズの 絵(cats, apples など)は モードせんたく画面の「⚙️ 先生用」で かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+    { button: '#btn-help', title: 'すうじかくれんぼゲーム つかいかた' }
+);
 
 /* ============================================================
    7. しょきか
    ============================================================ */
+AppUI.boardMode();
 buildLevelCards();
 showScreen('scr-mode');
 

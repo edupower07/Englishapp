@@ -290,3 +290,134 @@ def _(t):
         if w == "excited":
             t.eq(hint.strip(), "", "ヒントなし")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 3年 Unit 3 すうじかくれんぼゲーム
+# ================================================================
+G3U3_ITEMS = ["cats", "dogs", "rabbits", "birds", "apples", "bananas", "stars", "balls", "pencils", "fish"]
+
+
+def g3u3_count_round(t, items=G3U3_ITEMS, wrong_first=True):
+    """いくつクイズ レベル1 を 5もん とおす(かぞえて こたえる)"""
+    t.click('.nq-level-card[data-lv="1"]')
+    t.expect_visible("#nq-play")
+    for i in range(5):
+        t.expect_text("#nq-progress", f"だい{i + 1}もん / 5もん")
+        ask = t.text("#nq-ask")
+        item = ask[len("How many "):-1]
+        t.ok(ask.startswith("How many ") and item in items, f"しつもん: {ask}")
+        t.expect_no_speech("出題")
+        if i == 0:
+            t.click_say("#nq-say", expect=ask)
+        n = t.count("#nq-field .nq-item")
+        t.eq(t.count(f'#nq-opts .nq-opt[data-n="{n}"]'), 1, "こたえの ボタン")
+        if i == 0 and wrong_first:
+            t.click(f'#nq-opts .nq-opt:not([data-n="{n}"])')
+            t.eq(t.text("#nq-score"), "0", "まちがいで 点が ふえる")
+        t.click(f'#nq-opts .nq-opt[data-n="{n}"]')
+        t.expect_text("#nq-msg", f"({n})")
+        t.wait(1600)
+    t.expect_text("#nq-msg", "5もんちゅう 5もん せいかい")
+    t.eq(t.text("#nq-ask"), "Perfect!", "パーフェクト")
+    t.js("() => AppUI.hideCelebrate()")
+
+
+def g3u3_hidden(t):
+    t.page.wait_for_function("() => !document.querySelector('#nm-keys .nm-key').disabled", timeout=5000)
+    return t.js("() => [...document.querySelectorAll('#nm-board .nm-cell.flipped')].map(c => +c.dataset.n)")
+
+
+@scenario("g3_u3: いくつクイズ→ミッシングナンバー(ひとり・こうはく戦)")
+def _(t):
+    t.open("apps/g3_u3_numbers.html")
+    t.expect_no_speech("起動")
+    t.click("#btn-help")
+    t.expect_visible(".app-help-modal.show")
+    t.expect_text(".app-help-body", "ミッシングナンバー")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+
+    t.click('.app-mode-card[data-mode="count"]')
+    t.eq(t.count(".nq-level-card"), 3, "レベル")
+    g3u3_count_round(t)
+    t.check_390()
+    t.click("#nq-changelv2")
+    t.expect_visible("#nq-level")
+
+    # ミッシングナンバー(ひとり)
+    t.click("#btn-home")
+    t.click('.app-mode-card[data-mode="missing"]')
+    t.eq(t.count("#nm-board .nm-cell"), 10, "1〜10")
+    hidden = g3u3_hidden(t)
+    t.eq(len(hidden), 3, "かくす数")
+    t.expect_no_speech("ミッシング")
+    shown = [n for n in range(1, 11) if n not in hidden]
+    names = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+    t.click_say(f'#nm-board .nm-cell[data-n="{shown[0]}"]', expect=names[shown[0]])
+    t.click(f'#nm-keys .nm-key[data-n="{shown[1]}"]')
+    t.expect_text("#nm-solo-score", "0")
+    for n in hidden:
+        t.click(f'#nm-keys .nm-key[data-n="{n}"]')
+    t.expect_text("#nm-status", "ぜんぶ みつけた")
+    t.expect_text("#nm-solo-score", "3")
+    t.js("() => AppUI.hideCelebrate()")
+    # はんい 1〜20・かくす数 5
+    t.click('#nm-setup [data-range="20"]')
+    t.click('.seg-row [data-hide="5"]')
+    t.eq(t.count("#nm-board .nm-cell"), 20, "1〜20")
+    t.eq(len(g3u3_hidden(t)), 5, "かくす数 5")
+    t.check_390()
+    # こうはく戦: あか → しろ と こうたい
+    t.click("#nm-team-toggle")
+    t.expect_text("#nm-team-toggle", "ON")
+    hidden = g3u3_hidden(t)
+    t.expect_text("#nm-turn", "あか")
+    t.click(f'#nm-keys .nm-key[data-n="{hidden[0]}"]')
+    t.expect_text("#nm-red-score", "1")
+    t.expect_text("#nm-turn", "しろ")
+    t.click(f'#nm-keys .nm-key[data-n="{hidden[1]}"]')
+    t.expect_text("#nm-white-score", "1")
+    t.expect_text("#nm-lead", "同点")
+    t.click("#nm-reset-score")
+    t.expect_text("#nm-red-score", "0")
+    t.click("#nm-newround")
+    t.eq(len(g3u3_hidden(t)), 5, "あたらしい もんだい")
+    t.check_390()
+    t.click("#btn-home")
+    t.expect_visible("#scr-mode")
+    t.expect_no_speech("最後")
+
+
+@scenario("g3_u3: 新部品(先生用せってい・黒板・使い方)")
+def _(t):
+    t.open("apps/g3_u3_numbers.html")
+    t.click("#btn-help")
+    t.expect_text(".app-help-body", "先生用")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    t.expect_visible("#scr-mode #btn-cfg[data-teacher]")
+    t.eq(t.count(".app-cfg-btn"), 1, "⚙️ 先生用 は 1つ")
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click('.app-mode-card[data-mode="count"]')
+    t.click('.nq-level-card[data-lv="2"]')
+    # 黒板モードでも 絵は フィールドの 中に おさまる
+    t.wait(600)
+    inside = t.js("""() => { const f = document.getElementById('nq-field'), W = f.clientWidth, H = f.clientHeight;
+        return [...f.querySelectorAll('.nq-item')].every(e => { const m = e.style.transform.match(/translate\\(([-\\d.]+)px,\\s*([-\\d.]+)px\\)/);
+            return m && +m[1] >= 0 && +m[2] >= 0 && +m[1] + e.offsetWidth <= W + 1 && +m[2] + e.offsetHeight <= H + 1; }); }""")
+    t.ok(inside, "絵が フィールドの 外に 出る " + str(t.js("() => { const f = document.getElementById('nq-field'); return [f.clientWidth, f.clientHeight, [...f.querySelectorAll('.nq-item')].map(e => e.style.transform + ' ' + e.offsetWidth)]; }")))
+    t.check_390()
+    t.click(".app-board-btn")
+    t.click("#btn-home")
+    t.expect_no_speech("新部品")
+
+    # 先生用せってい: 絵を 2つに かえる(1つは 新しい ことば)
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g3_u3_numbers', l:{ items:[
+        ['apples'], ['cars', 'car.jpg', '🚗'] ] } })""")
+    t.open("apps/g3_u3_numbers.html#cfg=" + enc)
+    t.expect_text("#btn-cfg", "使用中")
+    t.click('.app-mode-card[data-mode="count"]')
+    g3u3_count_round(t, items=["apples", "cars"], wrong_first=False)
+    t.expect_no_speech("最後")
