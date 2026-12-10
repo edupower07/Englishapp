@@ -274,9 +274,11 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
         <div class="sv-en" id="i-question">Do you like ~?</div>
         <div class="sv-ja" id="i-question-ja"></div>
         <div class="sv-speak-row">
-          <button type="button" class="app-big-btn sm blue" id="btn-i-speak">🔊 きく</button>
-          <button type="button" class="app-big-btn sm outline" id="btn-i-speak-slow">🐢 ゆっくり</button>
+          <button type="button" class="app-big-btn sm blue" id="btn-i-speak" data-say>🔊 きく</button>
+          <button type="button" class="app-big-btn sm outline" id="btn-i-speak-slow" data-say>🐢 ゆっくり</button>
         </div>
+        <!-- きく れんしゅう: じぶんの声を ろくおんして おてほん(🔊)と くらべる(マイクが ない 端末では 出ない) -->
+        <div id="rec-ask"></div>
         <p class="sv-sub" style="margin:14px 0 0">じぶんの こえで きいてから、こたえを タップ!</p>
         <div class="sv-yn">
           <button type="button" class="sv-yes" id="btn-yes">
@@ -372,35 +374,51 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
   'use strict';
 
   /* ============================================================
-     データ(せんせい向け: ここを書きかえると内容を変更できます)
+     データ(せんせい向け: なかまごとの ことばは フッタの「⚙️ 先生用」から かえて、
+     URL と QR で くばれます。なかま(いろ/スポーツ/たべもの)の 名前・色は ここを 書きかえてください)
      ============================================================ */
+  var CFG = AppUI.config({
+    id: 'g3_u45_survey',
+    title: 'すきなもの アンケート',
+    lists: {
+      color: {
+        label: 'いろ', min: 2, max: 12,
+        base: ['en'], fields: { color: '色(#e74c3c や orange など)' },
+        /* 足した 色で 色が 空なら、ことばを そのまま CSS の 色名として つかう(orange, gray など) */
+        derive: function(it){ return { color: it.en }; },
+        items: [
+      { en:'red',    color:'#e74c3c' },
+      { en:'blue',   color:'#3498db' },
+      { en:'yellow', color:'#f1c40f' },
+      { en:'green',  color:'#2ecc71' },
+      { en:'pink',   color:'#ff9ff3' },
+      { en:'purple', color:'#9b59b6' },
+      { en:'black',  color:'#2d3436' },
+      { en:'white',  color:'#ffffff' }
+        ]
+      },
+      sport: { label: 'スポーツ', min: 2, max: 12, items: [
+      { en:'baseball',   img:'baseball.jpg',   emoji:'⚾' },
+      { en:'soccer',     img:'soccer.jpg',     emoji:'⚽' },
+      { en:'tennis',     img:'tennis.jpg',     emoji:'🎾' },
+      { en:'swimming',   img:'swimming.jpg',   emoji:'🏊' },
+      { en:'basketball', img:'basketball.jpg', emoji:'🏀' },
+      { en:'dodgeball',  img:'dodgeball.jpg',  emoji:'🤾' }
+      ]},
+      food: { label: 'たべもの', min: 2, max: 12, items: [
+      { en:'apples',         img:'apple.jpg',          emoji:'🍎' },
+      { en:'bananas',        img:'banana.jpg',         emoji:'🍌' },
+      { en:'pizza',          img:'pizza.jpg',          emoji:'🍕' },
+      { en:'curry and rice', img:'curry and rice.jpg', emoji:'🍛' },
+      { en:'ice cream',      img:'ice cream.jpg',      emoji:'🍦' },
+      { en:'melons',         img:'melon.jpg',          emoji:'🍈' }
+      ]}
+    }
+  });
   var CATEGORIES = [
-    { id:'color', ja:'いろ', icon:'🎨', cls:'pink', bar:null, items:[
-      { en:'red',    ja:'あか',     color:'#e74c3c' },
-      { en:'blue',   ja:'あお',     color:'#3498db' },
-      { en:'yellow', ja:'きいろ',   color:'#f1c40f' },
-      { en:'green',  ja:'みどり',   color:'#2ecc71' },
-      { en:'pink',   ja:'ピンク',   color:'#ff9ff3' },
-      { en:'purple', ja:'むらさき', color:'#9b59b6' },
-      { en:'black',  ja:'くろ',     color:'#2d3436' },
-      { en:'white',  ja:'しろ',     color:'#ffffff' }
-    ]},
-    { id:'sport', ja:'スポーツ', icon:'⚽', cls:'blue', bar:'#3498db', items:[
-      { en:'baseball',   ja:'やきゅう',     img:'baseball.jpg',   emoji:'⚾' },
-      { en:'soccer',     ja:'サッカー',     img:'soccer.jpg',     emoji:'⚽' },
-      { en:'tennis',     ja:'テニス',       img:'tennis.jpg',     emoji:'🎾' },
-      { en:'swimming',   ja:'すいえい',     img:'swimming.jpg',   emoji:'🏊' },
-      { en:'basketball', ja:'バスケ',       img:'basketball.jpg', emoji:'🏀' },
-      { en:'dodgeball',  ja:'ドッジボール', img:'dodgeball.jpg',  emoji:'🤾' }
-    ]},
-    { id:'food', ja:'たべもの', icon:'🍎', cls:'green', bar:'#2ed573', items:[
-      { en:'apples',         ja:'りんご',       img:'apple.jpg',          emoji:'🍎' },
-      { en:'bananas',        ja:'バナナ',       img:'banana.jpg',         emoji:'🍌' },
-      { en:'pizza',          ja:'ピザ',         img:'pizza.jpg',          emoji:'🍕' },
-      { en:'curry and rice', ja:'カレーライス', img:'curry and rice.jpg', emoji:'🍛' },
-      { en:'ice cream',      ja:'アイス',       img:'ice cream.jpg',      emoji:'🍦' },
-      { en:'melons',         ja:'メロン',       img:'melon.jpg',          emoji:'🍈' }
-    ]}
+    { id:'color', ja:'いろ',     icon:'🎨', cls:'pink',  bar:null,      items:CFG.list('color') },
+    { id:'sport', ja:'スポーツ', icon:'⚽', cls:'blue',  bar:'#3498db', items:CFG.list('sport') },
+    { id:'food',  ja:'たべもの', icon:'🍎', cls:'green', bar:'#2ed573', items:CFG.list('food') }
   ];
 
   /* ============================================================
@@ -518,6 +536,11 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
   }
 
   /* --- きろく画面 --- */
+  /* じぶんの声を ろくおん → さいせい → おてほん(🔊)と 聞きくらべ */
+  var askRec = AppUI.recorder('#rec-ask', {
+    model: function(){ return iItem ? 'Do you like ' + iItem.en + '?' : ''; },
+    labels: { play:'▶ じぶんの こえ', model:'🔊 おてほん' }
+  });
   function renderAsk(){
     var v = $('i-visual');
     v.innerHTML = '';
@@ -525,6 +548,7 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
     $('i-question').textContent = 'Do you like ' + iItem.en + '?';
     $('i-question-ja').textContent = '';
     $('i-flash').textContent = '';
+    askRec.clear();
     updateAskCounters();
     buildStrip();
     $('btn-i-undo').disabled = (records.length === 0);
@@ -895,9 +919,7 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
      ============================================================ */
   // ヘッダー
   $('btn-home').addEventListener('click', function(){ AppUI.sfx.tap(); show('scr-mode'); });
-  $('btn-help').addEventListener('click', function(){
-    AppUI.sfx.tap();
-    AppUI.help(
+  AppUI.setupHelp(
       '<p>Let\'s Try! 1 Unit 4-5「<b>Do you like ~?</b> / <b>I like ~.</b>」の しらべる かつどうを たすける アプリです。' +
       'アプリは <b>子どもの かわりに 話しません</b>。英語の おてほんは 🔊 ボタンを おした ときだけ ながれます。</p>' +
       '<h4 style="margin:14px 0 4px;font-size:1rem">🎤 インタビュー(子ども端末)</h4>' +
@@ -905,6 +927,7 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
       '<li>しらべる なかま(いろ/スポーツ/たべもの)と、きく ことばを えらぶ</li>' +
       '<li>大きな絵カードと <b>"Do you like soccer?"</b> が出ます。じぶんの こえで ともだちに きこう</li>' +
       '<li>こたえを きいたら <b>Yes😊 / No😢</b> を タップ(1タップ=1にん)。きいた にんずうが ふえます</li>' +
+      '<li>🎙 ろくおん で じぶんの きき方を きいて、🔊 おてほんと くらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
       '<li>ストリップから きく ことばを いつでも きりかえられます(いくつも 同時に しらべられる)</li>' +
       '<li>「📊 けっかを みる」で、じぶんの けっかが 絵カードつきの ぼうグラフに なります</li>' +
       '</ul>' +
@@ -916,10 +939,10 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
       '</ul>' +
       '<p style="margin-top:12px;background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 14px;font-size:.85rem">' +
       '💡 <b>せんせいへ</b>:きろくは この端末の localStorage だけに保存され、外部サーバーへは一切送信しません。' +
-      'クラス集計は授業をまたいで残ります。やり直すときは各画面の「リセット / さいしょから」を押してください。</p>',
-      { title:'つかいかた' }
-    );
-  });
+      'クラス集計は授業をまたいで残ります。やり直すときは各画面の「リセット / さいしょから」を押してください。<br>' +
+      'フッタの「⚙️ 先生用」で なかまごとの ことば(いろ・スポーツ・たべもの)を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</p>',
+    { button:'#btn-help', title:'つかいかた' }
+  );
 
   // モードえらび
   $('mode-interview').addEventListener('click', function(){
@@ -1012,6 +1035,7 @@ footer.sv-foot{ text-align:center; color:#b2bec3; font-size:.75rem; font-weight:
   });
 
   // 起動
+  AppUI.boardMode();
   show('scr-mode');
   window.__survey = {                 // 動作確認用(授業では使いません)
     get records(){ return records; },
