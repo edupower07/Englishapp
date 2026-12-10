@@ -272,7 +272,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
     <div class="c-work">
       <div class="c-left">
         <div class="c-saybar">
-          <button type="button" class="c-say" id="btn-say" title="いま えらんでいる いろと かたちの 言いかたを 聞く">
+          <button type="button" class="c-say" id="btn-say" data-say title="いま えらんでいる いろと かたちの 言いかたを 聞く">
             <span class="c-say-ico">🔊</span><span class="c-say-txt" id="say-txt">A red heart, please.</span>
           </button>
         </div>
@@ -342,8 +342,11 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
         <button type="button" class="app-big-btn sm gray" id="btn-wclear">けす</button>
       </div>
 
+      <!-- わたす まえの れんしゅう: じぶんの声を ろくおんして おてほん(🔊)と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-done" style="margin-top:14px"></div>
+
       <div class="app-btn-row c-btnrow" style="margin-top:14px">
-        <button type="button" class="app-big-btn blue" id="btn-say-done">🔊 This is for you.</button>
+        <button type="button" class="app-big-btn blue" id="btn-say-done" data-say>🔊 This is for you.</button>
         <button type="button" class="app-big-btn primary" id="btn-save">💾 がぞうで ほぞん</button>
         <button type="button" class="app-big-btn yellow" id="btn-print">🖨️ いんさつ</button>
         <button type="button" class="app-big-btn gray sm" id="btn-reedit">つくりなおす</button>
@@ -373,18 +376,36 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると 色・形を変更できます)
+   1. データ(先生向け: いろの ことばは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   かたちは 絵(SVG)と セットなので ここを 書きかえてください)
    ============================================================ */
-var COLORS = [
-  { en:'red',    ja:'あか',     hex:'#e74c3c' },
-  { en:'blue',   ja:'あお',     hex:'#3498db' },
-  { en:'yellow', ja:'きいろ',   hex:'#f1c40f' },
-  { en:'green',  ja:'みどり',   hex:'#2ecc71' },
-  { en:'pink',   ja:'ピンク',   hex:'#ff9ff3' },
-  { en:'purple', ja:'むらさき', hex:'#9b59b6' },
-  { en:'orange', ja:'オレンジ', hex:'#e67e22' },
-  { en:'white',  ja:'しろ',     hex:'#ffffff' }
-];
+var CFG = AppUI.config({
+  id: 'g3_u7_card',
+  title: 'This is for you カードメーカー',
+  lists: {
+    colors: {
+      label: 'いろ', min: 2, max: 12,
+      base: ['en'], fields: { hex: '色(#e74c3c や brown など)' },
+      /* 足した いろで 色が 空なら、ことばを そのまま 色名として つかう(brown, gray など) */
+      derive: function(it){ return { hex: it.en }; },
+      items: [
+  { en:'red',    hex:'#e74c3c' },
+  { en:'blue',   hex:'#3498db' },
+  { en:'yellow', hex:'#f1c40f' },
+  { en:'green',  hex:'#2ecc71' },
+  { en:'pink',   hex:'#ff9ff3' },
+  { en:'purple', hex:'#9b59b6' },
+  { en:'orange', hex:'#e67e22' },
+  { en:'white',  hex:'#ffffff' }
+      ]
+    }
+  }
+});
+/* いろは hex で 見わける ので、同じ 色の 2つめ以降は つかわない */
+var COLORS = (function(){
+  var seen = {};
+  return CFG.list('colors').filter(function(c){ if(!c.hex || seen[c.hex]) return false; seen[c.hex] = 1; return true; });
+})();
 var BG_COLORS = ['#fff8e1','#e3f2fd','#fce4ec','#e8f5e9','#f3e5f5','#fffde7','#e0f7fa','#ffffff'];
 
 /* 星の頂点をあらかじめ計算 */
@@ -875,7 +896,7 @@ function renderShop(){
   }).join('');
 
   $('memo').innerHTML = memo.map(function(m,i){
-    return '<button type="button" class="c-memo-item' + (m.done ? ' done' : '') + '" data-memo="' + i + '">' +
+    return '<button type="button" class="c-memo-item' + (m.done ? ' done' : '') + '" data-memo="' + i + '" data-say>' +
            shapeIcon(m.shape, m.color, 36) + '<span>' + esc(COL[m.color].en + ' ' + SH[m.shape].en) + '</span></button>';
   }).join('');
 
@@ -902,7 +923,7 @@ $('tray-grid').addEventListener('click', function(e){
   renderShop(); sfx('tap');
 });
 $('btn-reshelf').addEventListener('click', function(){ sfx('tap'); buildShop(); });
-document.querySelectorAll('[data-say]').forEach(function(b){
+document.querySelectorAll('.c-line[data-say]').forEach(function(b){
   b.addEventListener('click', function(){ sfx('tap'); say(b.getAttribute('data-say')); });
 });
 
@@ -952,6 +973,7 @@ function showBubble(){
   if(old && old.parentNode) old.parentNode.removeChild(old);
   var b = document.createElement('div');
   b.className = 'c-bubble';
+  b.setAttribute('data-say', '');   /* おすと Here you are. を 読む */
   b.innerHTML = '<span>🔊</span><span><b>Here you are.</b></span>';
   b.addEventListener('click', function(){ say('Here you are.'); });
   document.body.appendChild(b);
@@ -1079,6 +1101,8 @@ function savePNG(){
 $('btn-save').addEventListener('click', function(){ sfx('tap'); savePNG(); });
 $('btn-print').addEventListener('click', function(){ try{ window.print(); }catch(e){} });
 $('btn-say-done').addEventListener('click', function(){ sfx('tap'); say('This is for you.'); });
+/* じぶんの声を ろくおん → さいせい → おてほん(🔊)と 聞きくらべ */
+var doneRec = AppUI.recorder('#rec-done', { model: 'This is for you.', labels:{ play:'▶ じぶんの こえ', model:'🔊 おてほん' } });
 $('btn-reedit').addEventListener('click', function(){ go('make'); });
 
 /* ============================================================
@@ -1104,6 +1128,7 @@ function go(name){
       '<defs><clipPath id="cardClipD"><rect x="0" y="0" width="' + VW + '" height="' + VH + '" rx="22"/></clipPath></defs>' +
       bgMarkup() + '<g clip-path="url(#cardClipD)">' + objsMarkup(true) + '</g>' + bandMarkup();
     setupWrite();
+    doneRec.clear();
   }
 }
 $('mode-shop').addEventListener('click', function(){ sfx('tap'); go('shop'); });
@@ -1138,20 +1163,20 @@ var HELP =
   '</ul>' +
   '<h4 style="margin:14px 0 4px;font-weight:800">🎁 かんせい</h4>' +
   '<ul><li>To(だれに)・From(だれから)を ゆびで かこう</li>' +
+  '<li>🎙 ろくおん で "This is for you." を 言って、🔊 おてほんと くらべられる(マイクが ある ときだけ)</li>' +
   '<li>「がぞうで ほぞん」で <b>card.png</b>(2ばいの 大きさ)が ほぞんできる</li></ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
   '💡 <b>先生へ:</b> おみせやさんは「言わないと 手に入らない」場面づくりです。教師は答えを言わず、' +
   'こまっている子には 🔊 の モデル音声だけ すすめてください。作ったカードは PNG で ほぞんし、' +
-  '印刷して 本物の カードとして わたす活動に つなげられます。</div>';
+  '印刷して 本物の カードとして わたす活動に つなげられます。ろくおんは 端末の 中だけで、どこにも 送りません。<br>' +
+  'フッタの「⚙️ 先生用」で いろの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    11. 初期化
    ============================================================ */
+AppUI.boardMode();
 render();
 renderPalette();
 go('mode');

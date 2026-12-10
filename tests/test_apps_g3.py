@@ -702,3 +702,173 @@ def _(t):
     t.expect_text("#res-title", "4もん中 4もん")
     t.js("() => AppUI.hideCelebrate()")
     t.reset_speech()
+
+
+# ================================================================
+# 3年 Unit 7 This is for you カードメーカー
+# ================================================================
+def g3u7_drag(t, src_sel, dst_sel):
+    s = t.page.locator(src_sel).first.bounding_box()
+    d = t.page.locator(dst_sel).first.bounding_box()
+    t.page.mouse.move(s["x"] + s["width"] / 2, s["y"] + s["height"] / 2)
+    t.page.mouse.down()
+    for k in range(1, 9):
+        t.page.mouse.move(s["x"] + s["width"] / 2 + (d["x"] + d["width"] / 2 - s["x"] - s["width"] / 2) * k / 8,
+                          s["y"] + s["height"] / 2 + (d["y"] + d["height"] / 2 - s["y"] - s["height"] / 2) * k / 8)
+    t.page.mouse.up()
+    t.wait(150)
+
+
+def g3u7_shop(t):
+    """おみせやさん: メモの 3つを たなから トレイへ"""
+    cs = lambda: t.js("() => window.__cardState()")  # noqa: E731
+    t.click("#mode-shop")
+    t.eq(t.count("#shelf .c-item"), 24, "たなの かたち")
+    t.eq(t.count("#memo .c-memo-item"), 3, "おかいものメモ")
+    t.expect_no_speech("おみせ")
+    memo = t.js("() => [...document.querySelectorAll('#memo .c-memo-item span')].map(s => s.textContent)")
+    for i, m in enumerate(memo):
+        if i == 0:
+            art = "An" if m[0] in "aeiou" else "A"
+            t.click_say(f'#memo .c-memo-item[data-memo="{i}"]', expect=f"{art} {m}, please.")
+        idx = t.js("(m) => [...document.querySelectorAll('#shelf .c-item')].findIndex(b => b.getAttribute('aria-label') === m && !b.classList.contains('taken'))", m)
+        t.ok(idx >= 0, f"たなに {m} が ない")
+        g3u7_drag(t, f'#shelf .c-item[data-i="{idx}"]', "#tray")
+        t.expect_visible(".c-bubble")
+    t.eq(t.count("#memo .c-memo-item.done"), 3, "メモが ぜんぶ ✓ に")
+    t.eq(len(cs()["tray"]), 3, "トレイ")
+    t.expect_text("#tray-count", "3")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click_say(".c-bubble", expect="Here you are.")
+    return memo
+
+
+@scenario("g3_u7: おみせやさん→カードをつくる→かんせい", height=1100)
+def _(t):
+    cs = lambda: t.js("() => window.__cardState()")  # noqa: E731
+    t.open("apps/g3_u7_card.html")
+    t.expect_no_speech("起動")
+    t.click("#btn-help")
+    t.expect_visible(".app-help-modal.show")
+    t.expect_text(".app-help-body", "おみせやさん")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+
+    memo = g3u7_shop(t)
+    t.click_say('.c-line[data-say="Hello. What do you want?"]', expect="Hello. What do you want?")
+    t.click_say('.c-line[data-say="Thank you."]', expect="Thank you.")
+    t.click('#tray-grid [data-tdel="2"]')
+    t.eq(len(cs()["tray"]), 2, "トレイから けす")
+    t.check_390()
+    t.click("#btn-to-make")
+    t.eq(cs()["screen"], "make", "つくる画面")
+    t.eq(len(cs()["purchased"]), 2, "かってきた かたち")
+    t.expect_visible("#tab-bought")
+    t.click('#pal-shapes [data-bought="0"]')
+    t.eq(len(cs()["objs"]), 1, "かってきた かたちを おく")
+    t.expect_no_speech("つくる")
+
+    # ぜんぶの かたち: 青い 星 → 🔊
+    t.click("#tab-all")
+    t.click('#pal-colors [data-color="#3498db"]')
+    t.click('#pal-shapes [data-shape="star"]')
+    o = cs()["objs"][-1]
+    t.eq((o["shape"], o["color"]), ("star", "#3498db"), "あおい ほし")
+    t.click_say("#btn-say", expect="A blue star, please.")
+    t.click('#pal-colors [data-color="#e67e22"]')   # えらんでいる 星が オレンジに
+    t.eq(cs()["objs"][-1]["color"], "#e67e22", "いろを かえる")
+    t.click_say("#btn-say", expect="An orange star, please.")
+    t.click("#btn-copy")
+    t.eq(len(cs()["objs"]), 3, "コピー")
+    t.click("#btn-del")
+    t.eq(len(cs()["objs"]), 2, "さくじょ")
+    t.click("#btn-undo")
+    t.eq(len(cs()["objs"]), 3, "もどす")
+    t.click('#pal-bg [data-bg="#e3f2fd"]')
+    t.eq(cs()["bg"], "#e3f2fd", "カードの いろ")
+    t.expect_no_speech("つくる 操作")
+    t.check_390()
+
+    # かんせい: To / From を かく
+    t.click("#btn-done")
+    t.eq(cs()["screen"], "done", "かんせい画面")
+    t.js("() => AppUI.hideCelebrate()")
+    t.wait(200)
+    b = t.page.locator("#write").bounding_box()
+    t.page.mouse.move(b["x"] + b["width"] * 0.3, b["y"] + b["height"] * 0.8)
+    t.page.mouse.down()
+    t.page.mouse.move(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.85, steps=5)
+    t.page.mouse.up()
+    t.eq(cs()["strokes"], 1, "手書き")
+    t.click("#btn-wundo")
+    t.eq(cs()["strokes"], 0, "ひともじ もどす")
+    t.click_say("#btn-say-done", expect="This is for you.")
+    t.check_390()
+    t.click("#btn-reedit")
+    t.eq(cs()["screen"], "make", "つくりなおす")
+    t.click("#btn-clear")
+    t.eq(len(cs()["objs"]), 0, "ぜんぶけす")
+    t.click("#btn-home")
+    t.expect_visible("#scr-mode")
+    t.expect_no_speech("最後")
+
+
+@scenario("g3_u7: 新部品(ろくおん・先生用せってい・黒板・使い方)", mic=True, height=1100)
+def _(t):
+    cs = lambda: t.js("() => window.__cardState()")  # noqa: E731
+    t.open("apps/g3_u7_card.html")
+    t.click("#mode-make")
+    t.click("#btn-done")
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_visible("#rec-done .app-rec")
+    t.click("#rec-done .app-rec-btn", wait=300)
+    t.page.wait_for_function("() => document.querySelector('#rec-done .app-rec').dataset.state === 'recording'", timeout=4000)
+    t.wait(500)
+    t.click("#rec-done .app-rec-btn", wait=400)
+    t.page.wait_for_function("() => !document.querySelector('#rec-done .app-rec-play').disabled", timeout=4000)
+    t.click_say("#rec-done .app-rec-model", expect="This is for you.")
+    t.screenshot("g3_u7_done")
+    t.check_390()
+    t.click("#btn-help")
+    t.expect_text(".app-help-body", "先生用")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+
+    # 黒板モード: カードの 上で かたちを ドラッグすると ゆびの 下に ついてくる
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click("#btn-reedit")
+    t.click('#pal-shapes [data-shape="heart"]')
+    o = cs()["objs"][-1]
+    box = t.page.locator("#card").bounding_box()
+    sx = box["x"] + o["x"] / 900 * box["width"]
+    sy = box["y"] + o["y"] / 660 * box["height"]
+    t.page.mouse.move(sx, sy)
+    t.page.mouse.down()
+    t.page.mouse.move(sx + box["width"] * 0.2, sy - box["height"] * 0.1, steps=6)
+    t.page.mouse.up()
+    o2 = cs()["objs"][-1]
+    t.ok(abs((o2["x"] - o["x"]) - 180) < 12 and abs((o2["y"] - o["y"]) + 66) < 12, f"ドラッグが ずれる: {o} → {o2}")
+    t.check_390()
+    t.click(".app-board-btn")
+    t.click("#btn-home")
+    t.expect_no_speech("新部品")
+
+    # 先生用せってい: いろを 3つに(brown は 色が 空 → 色名を そのまま)
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g3_u7_card', l:{ colors:[
+        ['red'], ['brown'], ['orange', '#ff8800'] ] } })""")
+    t.open("apps/g3_u7_card.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-make")
+    t.eq(t.js("() => [...document.querySelectorAll('#pal-colors [data-color]')].map(b => b.dataset.color)"),
+         ["#e74c3c", "brown", "#ff8800"], "いろの パレット")
+    t.click('#pal-colors [data-color="brown"]')
+    t.click('#pal-shapes [data-shape="moon"]')
+    t.click_say("#btn-say", expect="A brown moon, please.")
+    t.click('#pal-colors [data-color="#ff8800"]')
+    t.click_say("#btn-say", expect="An orange moon, please.")
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    cols = t.js("() => [...document.querySelectorAll('#shelf .c-item')].map(b => b.getAttribute('aria-label').split(' ')[0])")
+    t.ok(set(cols) <= {"red", "brown", "orange"} and len(cols) == 24, f"たなの いろ: {set(cols)}")
+    t.expect_no_speech("最後")
