@@ -31,6 +31,9 @@ main{ width:100%; max-width:1320px; margin:0 auto; padding:12px 16px 26px; }
 .app-card-emoji{ font-size:2.2rem; line-height:1; display:flex; align-items:center; justify-content:center; }
 
 .g-screen{ display:flex; flex-direction:column; align-items:center; gap:4px; }
+/* align-items:center の 中だと モード選択の グリッドが 中身の はばに なり、auto-fit が 3列の まま
+   せまい 画面(タブレットの たて・電子黒板モード)で 横に はみ出すので、はばを 親に あわせる */
+.g-screen > .app-mode-select{ width:100%; box-sizing:border-box; }
 .g-title{ text-align:center; font-size:clamp(1.1rem,2.6vw,1.4rem); font-weight:800; margin:8px 0 2px; }
 .g-sub{ text-align:center; color:var(--sub); font-weight:700; font-size:.85rem; margin:0 0 10px; line-height:1.7; }
 .g-hint{ text-align:center; color:var(--sub); font-weight:700; font-size:.76rem; margin-top:10px; line-height:1.7; }
