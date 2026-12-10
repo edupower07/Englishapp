@@ -387,8 +387,12 @@ def _(t):
     t.page.locator("#job-grid .pick", has=t.page.locator(".plabel:text-is('cook')")).click()
     t.wait(400)
     pe = t.page.locator("#subject-grid .pick", has=t.page.locator(".plabel:text-is('P.E.')"))
-    src = pe.locator("img").first.get_attribute("src") if pe.locator("img").count() else ""
-    t.ok("PE.jpg" in (src or ""), f"P.E. の 絵カード名: {src}")
+    # データの 指定を 見る(画像が 無い CI では 絵文字に おちて <img> が 消えるため)
+    t.eq(t.js("() => (SUBJECTS.find(s => s.en === 'P.E.') || {}).img"), "PE.jpg", "P.E. の 絵カード名")
+    import pwkit
+    if pwkit.has_local_images():
+        src = pe.locator("img").first.get_attribute("src") if pe.locator("img").count() else ""
+        t.ok("PE.jpg" in (src or ""), f"P.E. の 絵が 出ない: {src}")
     if pwkit.has_local_images():
         t.ok(t.js("() => [...document.querySelectorAll('#subject-grid img')].some(i => /PE\\.jpg/.test(i.src) && i.naturalWidth > 0)"),
              "PE.jpg が 出ない")
