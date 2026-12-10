@@ -258,3 +258,140 @@ def _(t):
     t.expect_text("#diary-lines", "I went to Ken's house.")
     t.check_390()
     t.expect_no_speech("新部品")
+
+
+# ================================================================
+# g6_u5 食物連鎖
+# ================================================================
+U5 = "apps/g6_u5_foodchain.html"
+
+
+@scenario("g6_u5: フードチェーンをつくる→英語で言う→ぜんぶきく")
+def _(t):
+    t.open(U5)
+    t.expect_no_speech("起動")
+    t.click('.mode-card[data-mode="build"]')
+    t.eq(t.count("#pool .creature"), 16, "生き物は 16")
+    t.ok(t.js("() => document.getElementById('btn-say').disabled"), "つなぐ前は 押せない")
+    # はじめは なんでも つなげる。つぎからは 食べる側だけ
+    for cid in ["grass", "grasshopper", "frog"]:
+        t.click(f'#pool .creature[data-id="{cid}"]')
+    t.eq(t.count("#chain-zone .chain-card"), 3, "3まいつながった")
+    t.ok(t.js("() => document.querySelector('#pool .creature[data-id=snake]').classList.contains('ok')"), "snake は つなげる")
+    t.ok(t.js("() => document.querySelector('#pool .creature[data-id=shark]').classList.contains('dim')"), "shark は つなげない")
+    t.click('#pool .creature[data-id="snake"]')
+    t.expect_no_speech("つなぐ")
+    t.click("#btn-say")
+    lines = t.js("() => [...document.querySelectorAll('#sent-box .sent-line')].map(e => e.textContent.replace('🔊 ', ''))")
+    t.eq(lines, ["Snakes eat frogs.", "Frogs eat grasshoppers.", "Grasshoppers eat grass.", "This is a food chain!"], "文")
+    t.click_say("#sent-box .sent-line", nth=1, expect="Frogs eat grasshoppers.")
+    log = t.click_say("#btn-say-all")
+    t.eq(log, lines, "ぜんぶ きく")
+    t.check_390()
+    # うしろから けす
+    t.click("#chain-zone .chain-card", nth=1)
+    t.eq(t.count("#chain-zone .chain-card"), 1, "うしろを けす")
+    t.expect_hidden("#sent-box")
+    t.click("#btn-clear")
+    t.eq(t.count("#chain-zone .chain-card"), 0, "さいしょから")
+    t.expect_no_speech("最後")
+
+
+@scenario("g6_u5: 食物連鎖クイズ(8問・まちがい・さいごまで)")
+def _(t):
+    t.open(U5)
+    t.click('.mode-card[data-mode="quiz"]')
+    t.expect_visible("#scr-quiz")
+    t.expect_no_speech("クイズ")
+    t.eq(t.count("#q-opts .creature"), 4, "選択肢は 4つ")
+    eater = t.js("() => cOf(quiz.qs[0].eater).en")
+    t.click_say("#q-text .say-btn", expect=f"What do {eater} eat?")
+    prey = t.js("() => quiz.qs[0].prey")
+    wrong = t.js("(p) => [...document.querySelectorAll('#q-opts .creature')].map(e => e.dataset.id).filter(i => i !== p)[0]", prey)
+    t.click(f'#q-opts .creature[data-id="{wrong}"]')
+    t.expect_text("#q-msg", "もういちど")
+    for i in range(8):
+        t.eq(t.text("#q-progress"), f"だい{i + 1}問 / 8問", "進み")
+        prey = t.js("() => quiz.qs[quiz.idx].prey")
+        t.click(f'#q-opts .creature[data-id="{prey}"]')
+        t.expect_text("#q-msg", "⭕")
+        t.wait(1750)
+    t.expect_text("#q-text", "8問中 8問 せいかい!")
+    t.expect_visible(".app-overlay.show")
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_no_speech("最後")
+
+
+@scenario("g6_u5: ペアでチェーンあて(のぞき見→つくる→こたえあわせ)")
+def _(t):
+    t.open(U5)
+    t.click('.mode-card[data-mode="pair"]')
+    t.expect_no_speech("ペア")
+    t.eq(t.text("#pr-total"), "1", "1問目")
+    t.eq(t.count("#pr-secret .chain-card"), 0, "はじめは かくれている")
+    t.click("#pr-peek")
+    t.eq(t.count("#pr-secret .chain-card"), 3, "のぞくと 3まい")
+    t.eq(t.text("#pr-peek"), "👀 見ています…")
+    t.wait(4300)
+    t.eq(t.count("#pr-secret .chain-card"), 0, "4秒で かくれる")
+    t.eq(t.text("#pr-peek"), "👀 見る")
+    sec = t.js("() => prSecret.slice()")
+    # わざと ぎゃくに ならべて まちがい
+    for cid in reversed(sec):
+        t.click(f'#pr-pool .creature[data-id="{cid}"]')
+    t.click("#pr-check")
+    t.expect_text("#pr-msg", "ちがう")
+    t.click("#pr-clear")
+    for cid in sec:
+        t.click(f'#pr-pool .creature[data-id="{cid}"]')
+    t.click("#pr-check")
+    t.expect_text("#pr-msg", "ぴったり")
+    t.eq(t.count("#pr-secret .chain-card"), 3, "正解で 見える")
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_visible("#pr-after")
+    log = t.click_say("#pr-say")
+    t.eq(len(log), 3, "お手本は 3文")
+    t.eq(log[-1], "This is a food chain!", "さいごの文")
+    t.eq(t.text("#pr-ok"), "1", "せいかい 1")
+    t.click("#pr-next")
+    t.eq(t.text("#pr-total"), "2", "2問目")
+    t.eq(t.count("#pr-secret .chain-card"), 0, "つぎは また かくれる")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g6_u5: 新部品(ろくおん・黒板・使い方・絵カード)", mic=True)
+def _(t):
+    import pwkit
+    t.open(U5)
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.eq(t.count("header #btn-app-help"), 1, "❓ 使い方 ボタン")
+    t.click("#btn-app-help")
+    t.expect_text(".app-help-body", "ペアで チェーンあて")
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+    t.click('.mode-card[data-mode="build"]')
+    # 絵カード: grass は 実在、plankton は まだ 無いので 絵文字
+    t.wait(300)
+    if pwkit.has_local_images():
+        t.ok(t.js("() => !!document.querySelector('#pool .creature[data-id=grass] img')"), "grass は grass.jpg の 絵")
+    t.ok(t.js("() => !!document.querySelector('#pool .creature[data-id=plankton] .pemoji')"), "plankton は 絵文字に おちる")
+    t.eq(t.js("() => cOf('plankton').img"), "plankton.jpg", "plankton の 指定")
+    for cid in ["grass", "mouse", "owl"]:
+        t.click(f'#pool .creature[data-id="{cid}"]')
+    t.expect_hidden("#rec-chain .app-rec")
+    t.click("#btn-say")
+    t.expect_visible("#rec-chain .app-rec")
+    t.click("#rec-chain .app-rec-btn", wait=300)
+    t.page.wait_for_function("() => document.querySelector('#rec-chain .app-rec').dataset.state === 'recording'", timeout=4000)
+    t.wait(500)
+    t.click("#rec-chain .app-rec-btn", wait=400)
+    t.page.wait_for_function("() => !document.querySelector('#rec-chain .app-rec-play').disabled", timeout=4000)
+    log = t.click_say("#rec-chain .app-rec-model")
+    t.eq(log, ["Owls eat mice.", "Mice eat grass.", "This is a food chain!"], "お手本")
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click(".app-board-btn")
+    t.eq(t.count(".app-cfg-btn"), 0, "せいぶつの つながりは 先生用せっていの 対象外")
+    t.check_390()
+    t.expect_no_speech("新部品")
