@@ -289,7 +289,7 @@ function say(text){ try{ if(window.AppUI && AppUI.speak) AppUI.speak(text); }cat
 
 /* ============================================================
    お題(学習指導要領・主要教科書の単元に対応)
-   先生向け: お題(学年ごと)と「会話を つなぐ ひとこと」は フッタの「⚙️ 先生用」から
+   先生向け: お題(学年ごと)と「会話を つなぐ ひとこと」は ヘッダの「⚙️ 先生用」から
    かえて、URL と QR で くばれます。お手本の やりとりは A・B・A・B の 4行。
    ============================================================ */
 const TOPIC_DEFAULTS = {
@@ -384,10 +384,25 @@ const REACTION_DEFAULTS = [
 ];
 /* お題 → 先生用せっていの 1行(お題の 英語・日本語と、A/B の せりふ 4つ)。
    d(日本語訳つきの やりとり)は せっていに 出さず、せりふが 同じ あいだは そのまま つかう */
-const topicItem = t => ({ en:t.en, jp:t.jp, l1:t.d[0][1], l2:t.d[1][1], l3:t.d[2][1], l4:t.d[3][1], d:t.d });
+const topicItem = t => ({ en:t.en, jp:t.jp, l1:t.d[0][1], l2:t.d[1][1], l3:t.d[2][1], l4:t.d[3][1],
+                          talk:t.d.map(l => l[1]).join("\n"), d:t.d });
+const legacyOf = it => [it.l1, it.l2, it.l3, it.l4].map(x => String(x || "").trim());
 const TOPIC_LIST = {
   base: ["en"], min: 1, max: 16,
-  fields: { jp:"お題(日本語)", l1:"A のせりふ 1", l2:"B のせりふ 1", l3:"A のせりふ 2", l4:"B のせりふ 2" }
+  /* やりとりは 1つの 長い らん(1行に 1つ。A→B→A→B の じゅん)。
+     l1〜l4 は 前の 形(せりふごとの 80字の らん)の URL を 読む ためだけに のこす(パネルには 出ない) */
+  fields: { jp:"お題(日本語)",
+            l1:{ label:"A のせりふ 1", hidden:true }, l2:{ label:"B のせりふ 1", hidden:true },
+            l3:{ label:"A のせりふ 2", hidden:true }, l4:{ label:"B のせりふ 2", hidden:true },
+            talk:{ label:"A / B の やりとり(1行に 1つ。A→B→A→B の じゅん)", multiline:true, max:400, rows:4 } },
+  /* 前の 形の URL(せりふ 1〜4 を かえた もの)は、パネルの 長い らんにも その せりふを 出す */
+  migrate: it => {
+    const legacy = legacyOf(it);
+    const base = Array.isArray(it.d) ? it.d.map(l => l[1]) : [];
+    const changed = legacy.some((l, i) => l !== (base[i] || ""));
+    if(changed && String(it.talk || "").trim() === base.join("\n")) it.talk = legacy.filter(Boolean).join("\n");
+    return it;
+  }
 };
 const CFG = AppUI.config({
   id: "smalltalk",
@@ -398,11 +413,18 @@ const CFG = AppUI.config({
     reaction: { label: "会話を つなぐ ひとこと", base: ["en"], min: 3, max: 20, items: REACTION_DEFAULTS.map(en => ({ en })) }
   }
 });
-/* せりふが 既定と 同じなら 日本語訳つきの d を、かわっていれば せりふから やりとりを つくる(訳なし) */
+/* やりとりが 既定と 同じなら 日本語訳つきの d を、かわっていれば その せりふから やりとりを つくる(訳なし)。
+   1行目が A、2行目が B … と こうごに。前の 形の URL(せりふ 1〜4)は 前と おなじ 読み方 */
 function topicFrom(it){
-  const lines = [it.l1, it.l2, it.l3, it.l4].map(x => String(x || "").trim());
-  const same = Array.isArray(it.d) && it.d.length === 4 && it.d.every((l, i) => l[1] === lines[i]);
-  const d = same ? it.d : lines.map((t, i) => [i % 2 ? "B" : "A", t, ""]).filter(l => l[1]);
+  const talk = String(it.talk == null ? "" : it.talk).split("\n").map(x => x.trim()).filter(Boolean);
+  const legacy = legacyOf(it);
+  const base = Array.isArray(it.d) ? it.d : null;
+  const baseText = base ? base.map(l => l[1]).join("\n") : "";
+  let d;
+  if(talk.join("\n") === baseText && base && base.every((l, i) => l[1] === legacy[i])) d = base;
+  else if(legacy.some(Boolean) && talk.join("\n") === legacy.filter(Boolean).join("\n"))
+    d = legacy.map((t, i) => [i % 2 ? "B" : "A", t, ""]).filter(l => l[1]);   /* 前の 形(空の せりふが あっても A/B は もとの 位置) */
+  else d = talk.map((t, i) => [i % 2 ? "B" : "A", t, ""]);
   return { jp: String(it.jp || "").trim() || it.en, en: it.en, d: d.length ? d : [["A", it.en, ""]] };
 }
 const TOPICS = { g5: CFG.list("topic5").map(topicFrom), g6: CFG.list("topic6").map(topicFrom) };
@@ -714,7 +736,7 @@ const HELP = `
   💡 <b>先生へ:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。<br>
   お手本は「型の 暗記」ではなく、つなぎ方の イメージづくりに。<b>本番の トークタイムが 主役</b>です。<br>
   日本語訳を はじめ かくしているのは、まず 英語のまま 読む・聞く 時間を つくるためです。<br>
-  フッタの「⚙️ 先生用」で 学年ごとの お題(A/B の やりとり)と 会話を つなぐ ひとことを かえ、URL と QR で くばれます
+  ヘッダの「⚙️ 先生用」で 学年ごとの お題(A/B の やりとり)と 会話を つなぐ ひとことを かえ、URL と QR で くばれます
   (せりふを かえた お題は 日本語訳なしに なります)。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
 </div>`;
 AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });

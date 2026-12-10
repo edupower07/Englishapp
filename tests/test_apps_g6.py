@@ -572,6 +572,11 @@ def _(t):
     t.eq(t.count("#place-chips .chip"), 7, "場所")
     t.eq(t.count("#did-chips .chip"), 8, "したこと")
     t.eq(t.count("#feel-chips .chip"), 5, "きもち")
+    # 絵カードの ない 語(Kyoto)の 絵文字も 絵カードの 枠の 高さの 6割 以上(以前は 文字と 同じ 小ささ)
+    em = t.js("""() => { const e = document.querySelector('#place-chips .chip .art .app-card-emoji');
+        if (!e) return null; const a = e.closest('.art').getBoundingClientRect();
+        return parseFloat(getComputedStyle(e).fontSize) / a.height; }""")
+    t.ok(em is not None and em >= 0.6, f"絵文字の チップが 小さい: {em}")
     t.click("#place-chips .chip", nth=2)    # the mountains
     t.click("#did-chips .chip", nth=4)      # enjoyed singing
     t.click("#feel-chips .chip", nth=1)     # exciting

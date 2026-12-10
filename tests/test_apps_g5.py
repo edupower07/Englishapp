@@ -1236,3 +1236,39 @@ def _(t):
     t.click(".app-cfg-btn")
     t.eq(t.count(".app-cfg-modal.show .app-cfg-sec"), 3, "先生用パネルの リスト")
     t.check_390()
+
+
+@scenario("smalltalk: 先生用せっていの やりとりは 長い らん(1行に 1つ)・前の URL も 読める")
+def _(t):
+    t.open("apps/smalltalk.html")
+    first = t.js("() => TOPICS.g5[0].d.map(l => l[1])")
+    t.click(".app-cfg-btn")
+    sec = '.app-cfg-sec[data-cfg-key="topic5"]'
+    t.eq(t.count(f"{sec} .app-cfg-l1"), 0, "前の せりふらんが 見えている")
+    t.eq(t.count(f"{sec} .app-cfg-thumb"), 0, "絵の ない リストに サムネイル欄")
+    ta = t.page.locator(f"{sec} textarea.app-cfg-talk").nth(0)
+    t.eq(ta.input_value().split("\n"), first, "長い らんに 既定の やりとり")
+    new = ["Hello! What sport do you like?", "I like soccer. How about you?", "I like tennis.",
+           "Why?", "Because it's exciting! I play it every Sunday with my father and my sister."]
+    ta.fill("\n".join(new))
+    t.click(".app-cfg-make")
+    url = t.js("() => document.querySelector('.app-cfg-url').value")
+    t.page.goto(url)
+    t.page.reload()
+    t.wait(300)
+    t.eq(t.js("() => TOPICS.g5[0].d.map(l => l[0] + ':' + l[1])"),
+         [("B:" if i % 2 else "A:") + x for i, x in enumerate(new)], "5行の やりとり(80字を こえる 行も)")
+    t.eq(t.js("() => TOPICS.g5[1].d[0][2] !== ''"), True, "かえていない お題は 日本語訳つきの まま")
+    # 前の 形の URL(せりふ 1〜4。1つめを 空に した ものは B から はじまる)
+    t.open("apps/smalltalk.html")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'smalltalk', l:{ topic5:[
+        ['What do you like?', null, '', null, null, 'I like baseball.'],
+        ['New topic', 'あたらしい', 'Hi!', 'Hello!'] ] } })""")
+    t.open("apps/smalltalk.html#cfg=" + enc)
+    t.eq(t.js("() => TOPICS.g5.map(x => x.d.map(l => l[0] + ':' + l[1]))"), [
+        ["B:I like soccer. It's exciting! How about you?", "A:I like swimming. I can swim fast!", "B:I like baseball."],
+        ["A:Hi!", "B:Hello!"]], "前の 形の URL")
+    # パネルの 長い らんにも 前の URL の せりふが 出る
+    t.click(".app-cfg-btn")
+    t.eq(t.page.locator(f"{sec} textarea.app-cfg-talk").nth(1).input_value(), "Hi!\nHello!", "前の URL の せりふ")
+    t.expect_no_speech("最後")

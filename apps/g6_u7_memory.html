@@ -134,7 +134,9 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
   display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:18px;padding:10px 6px;
   border:5px solid transparent;background:#fff;box-shadow:var(--shadow);
 }
-.chips.art-chips .chip .art{width:100%;max-width:118px}
+.chips.art-chips .chip .art{width:100%;max-width:118px;container-type:inline-size}
+/* 絵カードの ない 語(Kyoto など)の 絵文字も 絵カードと 同じ 大きさ感に(枠の 高さの 7割ほど) */
+.chips.art-chips .chip .art .app-card-emoji{font-size:min(38cqw,2.9rem)}
 .chips.art-chips .chip .clabel{font-family:'Fredoka One',cursive;font-size:.98rem;color:#2d3436;line-height:1.2}
 .chips.art-chips .chip.on{background:#effdf7;border-color:var(--green);color:#2d3436}
 </style>
@@ -280,7 +282,7 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
 // ============================================================
 const IMG_BASE = "https://edupower07.github.io/PictureDictionary/images/";
 
-/* ことばの リストは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+/* ことばの リストは ヘッダの「⚙️ 先生用」から かえて、URL と QR で くばれます。
    先生が 足した ことばの 完成文(t)は 自動で つきます。 */
 const CFG = AppUI.config({
   id: "g6_u7_memory",
@@ -668,7 +670,7 @@ AppUI.setupHelp(
   '<p>小学校の いちばんの思い出を 英語の アルバムページに まとめ、2人組で あてっこも できる アプリです。</p>' +
   '<h4>📔 思い出づくり</h4><ol><li>行事・行ったところ・したこと・きもちを えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> 話してみる</li><li>お手本と くらべ、クラスアルバムに のこす</li><li>🎙 ろくおん で じぶんの声と お手本を 聞きくらべる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ol>' +
   '<h4>🕵️ 思い出あてっこ（2人ぐみ）</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつの思い出を 4秒だけ 見る</li><li>1行目の <b>行事の名前は 言わずに</b>、2行目からを 英語で つたえる</li><li><b>あてる人</b>が どの行事か あてる</li></ol>' +
-  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。あてっこには、クラスアルバムに ページが あれば そこから 出題されます。アルバムは この端末の中だけに 保存されます。<br>フッタの「⚙️ 先生用」で 行事・行ったところ・したこと・きもちの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。あてっこには、クラスアルバムに ページが あれば そこから 出題されます。アルバムは この端末の中だけに 保存されます。<br>ヘッダの「⚙️ 先生用」で 行事・行ったところ・したこと・きもちの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
   { title:"このアプリの使い方", icon:"❓" }
 );
 AppUI.boardMode();

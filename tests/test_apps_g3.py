@@ -1181,3 +1181,47 @@ def _(t):
     t.click('.u9-cat-btn[data-cat="body"]')
     t.ok(not t.js("() => document.querySelector('#size-row [data-n=\"8\"]').disabled"), "からだ 9語で 8ペア")
     t.expect_no_speech("最後")
+
+
+@scenario("g3_u6: 黒板モードの もじさがしが 1280x800 に おさまる・ことばの ない 範囲は えらべない")
+def _(t):
+    t.open("apps/g3_u6_alphabet.html")
+    fit_js = """(sel) => { const r = [...document.querySelectorAll(sel + ' .k-tile')].map(e => e.getBoundingClientRect());
+        return { bottom: Math.max(...r.map(x => x.bottom)), right: Math.max(...r.map(x => x.right)),
+                 vh: innerHeight, vw: innerWidth, sw: document.documentElement.scrollWidth }; }"""
+    t.click(".app-board-btn")
+    for w, h in ((1280, 800), (1366, 768), (1024, 768), (1920, 1080)):
+        t.page.set_viewport_size({"width": w, "height": h})
+        t.click("#mode-search")
+        t.wait(400)
+        f = t.js(fit_js, "#board2")
+        t.ok(f["bottom"] <= f["vh"] + 1, f"{w}x{h} 黒板モードの もじさがしが 下に はみ出す: {f}")
+        t.ok(f["right"] <= f["vw"] + 1 and f["sw"] <= f["vw"] + 1, f"{w}x{h} 横に はみ出す: {f}")
+        # とちゅうで 黒板モードを きりかえても ならべなおす
+        t.click(".app-board-btn")
+        t.click(".app-board-btn")
+        t.wait(200)
+        f = t.js(fit_js, "#board2")
+        t.ok(f["bottom"] <= f["vh"] + 1, f"{w}x{h} きりかえた あと はみ出す: {f}")
+        t.click("#btn-home")
+    t.page.set_viewport_size({"width": 1280, "height": 800})
+    t.click(".app-board-btn")
+    t.reset_speech()
+    # 先生の ことばが A〜M だけ → N〜Z では もじさがしが えらべず、案内が 出る
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g3_u6_alphabet', l:{ words:[ ['Apple'], ['Cat'], ['Dog'], ['Egg'] ] } })""")
+    t.open("apps/g3_u6_alphabet.html#cfg=" + enc)
+    t.expect_hidden("#search-note")
+    t.ok(not t.js("() => document.getElementById('mode-search').disabled"), "A〜Z で えらべない")
+    t.click('.k-range-btn[data-r="second"]')
+    t.ok(t.js("() => document.getElementById('mode-search').disabled"), "N〜Z で えらべる")
+    t.expect_visible("#search-note")
+    t.expect_text("#search-note", "N〜Z")
+    t.js("() => document.getElementById('mode-search').click()")
+    t.eq(t.js("() => window.__karutaState().screen"), "mode", "ことばが ないのに はじまる")
+    t.ok(t.js("() => !!document.getElementById('mode-personal') && !document.getElementById('mode-personal').disabled"),
+         "かるたは えらべる")
+    t.click('.k-range-btn[data-r="first"]')
+    t.expect_hidden("#search-note")
+    t.click("#mode-search")
+    t.eq(t.js("() => window.__karutaState().sQuizLen"), 4, "A〜M の 4もん")
+    t.click("#btn-home")

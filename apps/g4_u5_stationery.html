@@ -433,10 +433,11 @@ function cardImg(f,e){ return (window.AppUI && AppUI.cardImg) ? AppUI.cardImg(f,
 function cardArt(f,e){ return (window.AppUI && AppUI.cardArt) ? AppUI.cardArt(f,e) : document.createElement('span'); }
 
 /* ============================================================
-   1. データ(先生向け: 文房具と 色は フッタの「⚙️ 先生用」から かえて、
+   1. データ(先生向け: 文房具と 色は ヘッダの「⚙️ 先生用」から かえて、
       URL と QR で くばれます)
       en(word) は 文房具の ことば、img は Picture Dictionary の絵カードのファイル名
-      article: "a" / "an" / "" (scissors のように もともと複数形なもの。せっていでは "-")
+      article: "a" / "an" / "" (scissors のように もともと複数形なもの。せっていでは 空らん。
+               前の 約束の "-" も 空と 同じに 読む)
    ============================================================ */
 var CFG = AppUI.config({
   id: 'g4_u5_stationery',
@@ -444,8 +445,9 @@ var CFG = AppUI.config({
   lists: {
     stationery: {
       label: '文房具', min: 2, max: 16,
-      fields: { plural: 'ふくすう形(pens)', article: 'a / an(つけないなら -)' },
-      /* 先生が 足した 文房具: ふくすう形は s を つける、a / an は 母音で きめる */
+      fields: { plural: 'ふくすう形(pens)', article: { label: 'a / an(つけないなら 空らん)', keepEmpty: true } },
+      /* 先生が 足した 文房具: ふくすう形は s を つける、a / an は 母音で きめる
+         (article は keepEmpty: パネルに 案が 入り、先生が 空に すれば「つけない」の まま) */
       derive: function(it){
         var w = String(it.en);
         return { id: w, plural: /(s|sh|ch|x)$/.test(w) ? w + 'es' : w + 's', article: /^[aeiou]/i.test(w) ? 'an' : 'a' };
@@ -1190,7 +1192,7 @@ var HELP =
   '🔊は たんご・きまり文句の モデルとしてだけ つかってください。' +
   'あっているか どうかは アプリではなく <b>おきゃくさん役の 子ども</b> が はんだんします。' +
   '在庫の ✅/🚫 を つかうと、「うりきれで 買えない」という 場面も 練習できます。' +
-  '<br>フッタの「⚙️ 先生用」で 文房具と 色の ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
+  '<br>ヘッダの「⚙️ 先生用」で 文房具と 色の ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
 AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
@@ -1235,7 +1237,8 @@ window.__stationeryState = function(){
     orderShown: orderShown,
     score: score,
     saved: loadSaved().length,
-    stock: shopStage.stock
+    stock: shopStage.stock,
+    articles: STATIONERY.map(function(x){ return x.en + ':' + x.article; })
   };
 };
 })();

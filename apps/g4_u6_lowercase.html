@@ -547,7 +547,7 @@ function pick(a){ if(window.AppUI && AppUI.pick) return AppUI.pick(a); return a[
 function debounce(fn, ms){ var t=null; return function(){ var args=arguments, ctx=this; clearTimeout(t); t=setTimeout(function(){ fn.apply(ctx,args); }, ms); }; }
 
 /* ============================================================
-   1. データ(教師向け: まぎらわしい文字の グループは フッタの「⚙️ 先生用」から
+   1. データ(教師向け: まぎらわしい文字の グループは ヘッダの「⚙️ 先生用」から
       かえて、URL と QR で くばれます。1行に 1グループ、文字を スペースで くぎる)
    ============================================================ */
 var ALL_LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
@@ -1458,7 +1458,7 @@ var HELP_HTML =
   '<ul><li>出てきた小文字を キーボード(画面 / 実物)で タイプしよう</li></ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:.85rem;line-height:1.8">' +
   '💡 先生へ: アプリは 単語や名前を 自動では 読み上げません。🔊は 発音モデルの 確認用です。声に出すのは 子ども自身、が この教材の設計方針です。' +
-  '<br>フッタの「⚙️ 先生用」で まぎらわしい文字の グループを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
+  '<br>ヘッダの「⚙️ 先生用」で まぎらわしい文字の グループを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 AppUI.setupHelp(HELP_HTML, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================

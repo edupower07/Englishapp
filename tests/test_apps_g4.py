@@ -1575,3 +1575,35 @@ def _(t):
     t.click("#btn-pair-eye")
     t.ok(t.js("() => document.getElementById('pair-wrap').classList.contains('hidden-cover')"), "かくれない")
     t.expect_no_speech("最後")
+
+
+@scenario("g4_u5: 先生用せってい の a / an は 空らん = つけない(keepEmpty)")
+def _(t):
+    t.open("apps/g4_u5_stationery.html")
+    # パネル: 足した 語には a / an の 案が 入り、空に すれば つけない
+    t.click(".app-cfg-btn")
+    sec = '.app-cfg-sec[data-cfg-key="stationery"]'
+    t.click(f"{sec} .app-cfg-add")
+    row = t.page.locator(f"{sec} .app-cfg-row:not(.app-cfg-head)").last
+    row.locator(".app-cfg-en").fill("glasses")
+    row.locator(".app-cfg-en").dispatch_event("change")
+    t.eq(row.locator(".app-cfg-article").input_value(), "a", "a / an の 案")
+    row.locator(".app-cfg-article").fill("")
+    row.locator(".app-cfg-emoji").fill("👓")
+    t.click(f"{sec} .app-cfg-add")
+    row = t.page.locator(f"{sec} .app-cfg-row:not(.app-cfg-head)").last
+    row.locator(".app-cfg-en").fill("apron")
+    row.locator(".app-cfg-en").dispatch_event("change")
+    t.click(".app-cfg-make")
+    url = t.js("() => document.querySelector('.app-cfg-url').value")
+    t.page.goto(url)
+    t.page.reload()
+    t.wait(300)
+    arts = dict(a.split(":", 1) for a in t.js("() => window.__stationeryState().articles"))
+    t.eq([arts.get("glasses"), arts.get("apron"), arts.get("scissors"), arts.get("pen")], ["", "an", "", "a"], "a / an")
+    # 前の 約束(-)も 読める・印の ない 古い URL の 空らんは 今までどおり a / an を おぎなう
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u5_stationery', l:{
+        stationery:[ ['pen'], ['jeans', '', '👖', 'jeans', '-'], ['egg', '', '🥚', 'eggs', ''] ] } })""")
+    t.open("apps/g4_u5_stationery.html#cfg=" + enc)
+    t.eq(t.js("() => window.__stationeryState().articles"), ["pen:a", "jeans:", "egg:an"], "古い URL")
+    t.expect_no_speech("最後")

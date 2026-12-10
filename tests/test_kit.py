@@ -365,6 +365,8 @@ def _(t):
                     no_cfg.append(f.stem)
                 continue
             t.ok(r["vis"] and r["top"], f"{path}({mode}): ⚙️ 先生用 が 見えない/ほかの 要素の 下({r})")
+            over = t.js("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            t.ok(over <= 1, f"{path}({mode}): ヘッダが 横に {over}px はみ出す")
             t.page.locator(".app-cfg-btn").first.click(timeout=3000)
             t.wait(150)
             t.ok(t.visible(".app-cfg-modal.show"), f"{path}({mode}): 押しても パネルが ひらかない")

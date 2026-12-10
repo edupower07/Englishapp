@@ -41,6 +41,8 @@ main{
 }
 .k-range-btn:hover{ transform:translateY(-2px); border-color:var(--primary); }
 .k-range-btn.on{ background:var(--primary); border-color:var(--primary); color:#fff; }
+.k-search-note{ text-align:center; font-weight:800; color:#b35c00; font-size:.85rem; margin:10px auto 0; max-width:560px; }
+.app-mode-card:disabled{ opacity:.45; cursor:not-allowed; filter:grayscale(.6); transform:none; }
 .k-best-badge{ display:block; text-align:center; margin:18px auto 0; width:fit-content; font-size:.85rem; padding:9px 22px; }
 
 /* ---------- 画面いっぱいのかるた盤面(ひとり/でんしこくばん/もじさがし共通) ---------- */
@@ -111,6 +113,16 @@ main{
 .k-search-visual .app-card-emoji{ font-size:6.5rem; }
 /* 電子黒板モード(zoom)では 絵を すこし 小さく して、文字の 盤面が 1画面に おさまるように */
 html[data-board="on"] .k-search-visual{ width:min(22vmin,240px); height:min(22vmin,240px); }
+/* 黒板モードでは 札の さいしょうの 大きさを zoom で わる(画面の 上では ふだんと 同じ 大きさ) */
+html[data-board="on"] .k-tile{ min-height:calc(var(--app-touch) / var(--app-board-zoom,1.3)); min-width:calc(var(--app-touch) / var(--app-board-zoom,1.3)); }
+/* 黒板モードの はばの ある 画面では 絵と 文を 横に ならべて、文字の 盤面に 高さを のこす
+   (1280x800 で 盤面が 3行に なり 3行目が 下に はみ出していた) */
+@media (min-width:700px){
+  html[data-board="on"] .k-search-top{ display:flex; align-items:center; justify-content:center; gap:18px; padding:2px 0 6px; }
+  html[data-board="on"] .k-search-visual{ width:min(17vmin,200px); height:min(17vmin,200px); margin:0; border-width:4px; border-radius:20px; }
+  html[data-board="on"] .k-search-visual .app-card-emoji{ font-size:4.2rem; }
+  html[data-board="on"] .k-search-word{ margin:0; }
+}
 .k-search-word{
   text-align:center; font-family:var(--app-font-display); font-weight:400;
   font-size:clamp(1.15rem,3.2vw,1.6rem); color:var(--purple); margin-bottom:8px;
@@ -177,6 +189,7 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
       <button type="button" class="k-range-btn" data-r="first">A〜M</button>
       <button type="button" class="k-range-btn" data-r="second">N〜Z</button>
     </div>
+    <p class="k-search-note app-hidden" id="search-note" role="status"></p>
     <p class="app-chip primary k-best-badge app-hidden" id="best-badge"></p>
     <!-- 先生用せってい(このアプリは 画面いっぱいの 盤面なので フッタの 下ではなく ここに おく) -->
     <div class="app-cfg-btn-wrap" style="padding-top:18px"><button type="button" class="app-cfg-btn" id="btn-cfg">⚙️ 先生用</button></div>
@@ -378,19 +391,20 @@ function fitGrid(container, n){
   if(!container || n <= 0) return { cols:1, rows:1 };
   var rect = container.getBoundingClientRect();
   /* 電子黒板モード(CSS zoom)では 画面上の 大きさが zoom ばい なので もどして はかる */
-  var z = container.offsetWidth ? rect.width / container.offsetWidth : 1;
-  if(!(z > 0) || Math.abs(z - 1) < 0.02) z = 1;
+  var z = AppUI.zoomOf(container);
   var w = Math.max(rect.width / z, 120);
   var h = Math.max(rect.height / z, 120);
-  /* カードの さいしょうの はば(--app-touch)と すきまが 横に おさまる 列数まで にする
-     (高さが たりない 画面で 列を ふやしすぎて 横に はみ出すのを ふせぐ) */
-  var minCell = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-touch')) || 72;
-  var gap = 16;
+  /* カードの さいしょうの はば(--app-touch。黒板モードでは zoom で わった 値 = 画面の 上では 同じ 大きさ)と
+     すきまが 横に おさまる 列数まで にする(高さが たりない 画面で 列を ふやしすぎて 横に はみ出すのを ふせぐ) */
+  var minCell = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-touch')) || 72) / z;
+  var board = container.firstElementChild;
+  var gap = (board && parseFloat(getComputedStyle(board).rowGap)) || 16;
   var maxCols = Math.max(1, Math.floor((w + gap) / (minCell + gap)));
   var bestCols = 1, bestSize = -1;
   for(var cols=1; cols<=Math.min(n, maxCols); cols++){
     var rows = Math.ceil(n/cols);
-    var cellW = w/cols, cellH = h/rows;
+    /* すきまの ぶんを ひいて くらべる(行が おおいと すきまで 高さが たりなくなる) */
+    var cellW = (w - gap*(cols-1))/cols, cellH = (h - gap*(rows-1))/rows;
     var size = Math.min(cellW, cellH);
     if(size > bestSize){ bestSize = size; bestCols = cols; }
   }
@@ -440,6 +454,7 @@ document.querySelectorAll('.k-range-btn').forEach(function(b){
     range = b.dataset.r;
     sfx('tap');
     updateBestBadge();
+    updateSearchAvail();
   });
 });
 
@@ -641,10 +656,25 @@ function buildBoard2(){
   $('board2').innerHTML = letters.map(tileHtml).join('');
   applyFitGrid($('board2-wrap'), letters.length);
 }
-function startSearch(){
-  mode = 'search';
+/* えらんだ 範囲の 文字で はじまる もじさがしの ことば */
+function searchPool(){
   var allowed = rangeLetters();
-  var pool = SEARCH_WORDS.filter(function(w){ return allowed.indexOf(w.word[0].toUpperCase()) >= 0; });
+  return SEARCH_WORDS.filter(function(w){ return allowed.indexOf(w.word[0].toUpperCase()) >= 0; });
+}
+/* 先生の ことばの リストに その 範囲の ことばが 1つも ないときは もじさがしを えらべなくして 案内を 出す
+   (以前は「0もん中 0もん」で すぐ おわっていた) */
+function updateSearchAvail(){
+  var ok = searchPool().length > 0;
+  $('mode-search').disabled = !ok;
+  var note = $('search-note');
+  note.textContent = ok ? '' : '🔍 もじさがしの ことばに ' + rangeLabel(range) + ' で はじまる ことばが ないので、もじさがしは できません。ほかの 文字を えらんでね(先生用せっていで ことばを ふやせます)';
+  note.classList.toggle('app-hidden', ok);
+}
+function startSearch(){
+  var allowed = rangeLetters();
+  var pool = searchPool();
+  if(!pool.length){ updateSearchAvail(); return; }
+  mode = 'search';
   sQuiz = shuffleArr(pool).slice(0, Math.min(SEARCH_COUNT, pool.length));
   sIdx = 0; sScore = 0;
   letters = shuffleArr(allowed);
@@ -756,9 +786,14 @@ AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 /* ============================================================
    11. 初期化
    ============================================================ */
-AppUI.boardMode();
+AppUI.boardMode({ onChange: function(){
+  /* 黒板モードを とちゅうで きりかえたら 盤面を ならべなおす */
+  if(curScreen === 'board') applyFitGrid($('board-wrap'), letters.length);
+  else if(curScreen === 'search') applyFitGrid($('board2-wrap'), letters.length);
+} });
 show('scr-mode');
 updateBestBadge();
+updateSearchAvail();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__karutaState = function(){

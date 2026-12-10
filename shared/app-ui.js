@@ -1484,6 +1484,7 @@
              //   multiline … 複数行の らん(textarea)。max … 字数の 上限(既定 80、multiline は 400)
              //   keepEmpty … 先生が 空に した ときは 空の まま(derive で うめない)
              //   hidden    … パネルに 出さない(古い URL を 読む ためだけに のこす 項目)
+             // migrate: function(it, isDefaultWord){ return it; }  // URL から 読んだ 語を 今の 形に よみかえる(任意)
              min: 2, max: 30
            }
          }
@@ -1576,6 +1577,10 @@
               var extra = d.derive(copy(it)) || {};
               for (var p in extra) if (it[p] === undefined || (it[p] === '' && !keep[p])) it[p] = extra[p];
             } catch (e) {}
+          }
+          // 古い 形の URL を 今の 項目に よみかえる(任意。例: smalltalk の せりふ1〜4 → 長い らん)
+          if (typeof d.migrate === 'function') {
+            try { var mg = d.migrate(copy(it), !!base); if (mg && typeof mg === 'object') { mg.en = en; it = mg; } } catch (e) {}
           }
           if (!it.img) it.img = null;
           if (!it.emoji) it.emoji = '❓';
@@ -1864,6 +1869,16 @@
             b.classList.add('app-cfg-nav');
             inHeader = addHeaderButton(b);
             if (!inHeader) b.classList.remove('app-cfg-nav');
+            else {
+              // 折りかえさない flex の 列(6年の 独自ヘッダ など)は、せまい 画面で 横に はみ出さないよう 折りかえす
+              try {
+                var pb = b.parentElement, cs = getComputedStyle(pb);
+                if (/flex/.test(cs.display) && cs.flexWrap === 'nowrap' && !pb.matches('header, .app-header')) {
+                  pb.style.flexWrap = 'wrap';
+                  if (cs.justifyContent === 'normal' || cs.justifyContent === 'flex-start') pb.style.justifyContent = 'flex-end';
+                }
+              } catch (e) {}
+            }
           }
           if (!inHeader) {
             // フッタの すぐ下(無ければ ページの いちばん下)に 1行で おく
