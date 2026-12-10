@@ -41,6 +41,8 @@ main{
 }
 .k-range-btn:hover{ transform:translateY(-2px); border-color:var(--primary); }
 .k-range-btn.on{ background:var(--primary); border-color:var(--primary); color:#fff; }
+.k-search-note{ text-align:center; font-weight:800; color:#b35c00; font-size:.85rem; margin:10px auto 0; max-width:560px; }
+.app-mode-card:disabled{ opacity:.45; cursor:not-allowed; filter:grayscale(.6); transform:none; }
 .k-best-badge{ display:block; text-align:center; margin:18px auto 0; width:fit-content; font-size:.85rem; padding:9px 22px; }
 
 /* ---------- 画面いっぱいのかるた盤面(ひとり/でんしこくばん/もじさがし共通) ---------- */
@@ -109,6 +111,18 @@ main{
 }
 .k-search-visual img{ width:100%; height:100%; object-fit:contain; }
 .k-search-visual .app-card-emoji{ font-size:6.5rem; }
+/* 電子黒板モード(zoom)では 絵を すこし 小さく して、文字の 盤面が 1画面に おさまるように */
+html[data-board="on"] .k-search-visual{ width:min(22vmin,240px); height:min(22vmin,240px); }
+/* 黒板モードでは 札の さいしょうの 大きさを zoom で わる(画面の 上では ふだんと 同じ 大きさ) */
+html[data-board="on"] .k-tile{ min-height:calc(var(--app-touch) / var(--app-board-zoom,1.3)); min-width:calc(var(--app-touch) / var(--app-board-zoom,1.3)); }
+/* 黒板モードの はばの ある 画面では 絵と 文を 横に ならべて、文字の 盤面に 高さを のこす
+   (1280x800 で 盤面が 3行に なり 3行目が 下に はみ出していた) */
+@media (min-width:700px){
+  html[data-board="on"] .k-search-top{ display:flex; align-items:center; justify-content:center; gap:18px; padding:2px 0 6px; }
+  html[data-board="on"] .k-search-visual{ width:min(17vmin,200px); height:min(17vmin,200px); margin:0; border-width:4px; border-radius:20px; }
+  html[data-board="on"] .k-search-visual .app-card-emoji{ font-size:4.2rem; }
+  html[data-board="on"] .k-search-word{ margin:0; }
+}
 .k-search-word{
   text-align:center; font-family:var(--app-font-display); font-weight:400;
   font-size:clamp(1.15rem,3.2vw,1.6rem); color:var(--purple); margin-bottom:8px;
@@ -175,7 +189,10 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
       <button type="button" class="k-range-btn" data-r="first">A〜M</button>
       <button type="button" class="k-range-btn" data-r="second">N〜Z</button>
     </div>
+    <p class="k-search-note app-hidden" id="search-note" role="status"></p>
     <p class="app-chip primary k-best-badge app-hidden" id="best-badge"></p>
+    <!-- 先生用せってい(このアプリは 画面いっぱいの 盤面なので フッタの 下ではなく ここに おく) -->
+    <div class="app-cfg-btn-wrap" style="padding-top:18px"><button type="button" class="app-cfg-btn" id="btn-cfg">⚙️ 先生用</button></div>
   </section>
 
   <!-- ============ かるた盤面(ひとり/でんしこくばん共通) ============ -->
@@ -193,7 +210,7 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
     </div>
     <div class="k-call-bar">
       <span class="k-call-word" id="hud-call">🔊 よく きいてね…</span>
-      <button type="button" class="app-nav-btn" id="btn-repeat">🔊 もういちど</button>
+      <button type="button" class="app-nav-btn" id="btn-repeat" data-say>🔊 もういちど</button>
     </div>
     <div class="k-board-wrap" id="board-wrap">
       <div class="k-board" id="board"></div>
@@ -205,7 +222,7 @@ footer{ text-align:center; padding:14px; color:#b2bec3; font-size:.72rem; font-w
     <div class="app-hud">
       <span class="app-hud-chip" id="s-hud-left">だい1もん / 8もん</span>
       <span class="app-hud-chip primary" id="s-score">せいかい 0</span>
-      <button type="button" class="app-nav-btn" id="btn-repeat2">🔊 もういちど</button>
+      <button type="button" class="app-nav-btn" id="btn-repeat2" data-say>🔊 もういちど</button>
     </div>
     <div class="k-search-top">
       <div class="k-search-visual" id="search-visual"></div>
@@ -290,38 +307,48 @@ function comboBeep(combo){
 }
 
 /* ============================================================
-   1. データ(先生向け:ここを書きかえると内容を変更できます)
-   もじさがし用のことば(word の頭文字が正解になります)。
+   1. データ(先生向け: もじさがしの ことばは モードせんたくの「⚙️ 先生用」から かえて、
+   URL と QR で くばれます。ことばの 頭文字が 正解になります)
    img は Picture Dictionary の画像ファイル名(無ければ絵文字で表示)。
    ============================================================ */
-var SEARCH_WORDS = [
-  { word:"Apple",     emoji:"🍎", img:"apple.jpg" },
-  { word:"Banana",    emoji:"🍌", img:"banana.jpg" },
-  { word:"Cat",       emoji:"🐱", img:"cat.jpg" },
-  { word:"Dog",       emoji:"🐶", img:"dog.jpg" },
-  { word:"Elephant",  emoji:"🐘", img:"elephant.jpg" },
-  { word:"Fish",      emoji:"🐟", img:"fish.jpg" },
-  { word:"Gorilla",   emoji:"🦍", img:"gorilla.jpg" },
-  { word:"Hat",       emoji:"🎩", img:"hat.jpg" },
-  { word:"Ice cream", emoji:"🍦", img:"ice cream.jpg" },
-  { word:"Jet",       emoji:"✈️", img:"jet.jpg" },
-  { word:"King",      emoji:"👑", img:"king.jpg" },
-  { word:"Lion",      emoji:"🦁", img:"lion.jpg" },
-  { word:"Monkey",    emoji:"🐵", img:"monkey.jpg" },
-  { word:"Notebook",  emoji:"📓", img:"notebook.jpg" },
-  { word:"Orange",    emoji:"🍊", img:"orange_fruit.jpg" },
-  { word:"Pig",       emoji:"🐷", img:"pig.jpg" },
-  { word:"Queen",     emoji:"👸", img:"queen.jpg" },
-  { word:"Rabbit",    emoji:"🐰", img:"rabbit.jpg" },
-  { word:"Sun",       emoji:"☀️", img:"sun.jpg" },
-  { word:"Tiger",     emoji:"🐯", img:"tiger.jpg" },
-  { word:"Umbrella",  emoji:"☔", img:"umbrella.jpg" },
-  { word:"Violin",    emoji:"🎻", img:"violin.jpg" },
-  { word:"Watch",     emoji:"⌚", img:"watch_item.jpg" },
-  { word:"Xylophone", emoji:"🎹", img:"xylophone.jpg" },
-  { word:"Yo-yo",     emoji:"🪀", img:"yo-yo.jpg" },
-  { word:"Zebra",     emoji:"🦓", img:"zebra.jpg" }
-];
+var CFG = AppUI.config({
+  id: 'g3_u6_alphabet',
+  title: 'アルファベット大文字かるた',
+  button: '#btn-cfg',
+  lists: {
+    words: { label: 'もじさがしの ことば(頭文字が こたえ)', min: 4, max: 52, items: [
+  { en:"Apple",     emoji:"🍎", img:"apple.jpg" },
+  { en:"Banana",    emoji:"🍌", img:"banana.jpg" },
+  { en:"Cat",       emoji:"🐱", img:"cat.jpg" },
+  { en:"Dog",       emoji:"🐶", img:"dog.jpg" },
+  { en:"Elephant",  emoji:"🐘", img:"elephant.jpg" },
+  { en:"Fish",      emoji:"🐟", img:"fish.jpg" },
+  { en:"Gorilla",   emoji:"🦍", img:"gorilla.jpg" },
+  { en:"Hat",       emoji:"🎩", img:"hat.jpg" },
+  { en:"Ice cream", emoji:"🍦", img:"ice cream.jpg" },
+  { en:"Jet",       emoji:"✈️", img:"jet.jpg" },
+  { en:"King",      emoji:"👑", img:"king.jpg" },
+  { en:"Lion",      emoji:"🦁", img:"lion.jpg" },
+  { en:"Monkey",    emoji:"🐵", img:"monkey.jpg" },
+  { en:"Notebook",  emoji:"📓", img:"notebook.jpg" },
+  { en:"Orange",    emoji:"🍊", img:"orange_fruit.jpg" },
+  { en:"Pig",       emoji:"🐷", img:"pig.jpg" },
+  { en:"Queen",     emoji:"👸", img:"queen.jpg" },
+  { en:"Rabbit",    emoji:"🐰", img:"rabbit.jpg" },
+  { en:"Sun",       emoji:"☀️", img:"sun.jpg" },
+  { en:"Tiger",     emoji:"🐯", img:"tiger.jpg" },
+  { en:"Umbrella",  emoji:"☔", img:"umbrella.jpg" },
+  { en:"Violin",    emoji:"🎻", img:"violin.jpg" },
+  { en:"Watch",     emoji:"⌚", img:"watch_item.jpg" },
+  { en:"Xylophone", emoji:"🎹", img:"xylophone.jpg" },
+  { en:"Yo-yo",     emoji:"🪀", img:"yo-yo.jpg" },
+  { en:"Zebra",     emoji:"🦓", img:"zebra.jpg" }
+    ]}
+  }
+});
+/* アプリの 中では ことばを word で よぶ。頭文字が A〜Z で ない ことばは つかわない */
+var SEARCH_WORDS = CFG.list('words').map(function(w){ w.word = w.en; return w; })
+  .filter(function(w){ return /^[A-Za-z]/.test(w.word); });
 var SEARCH_COUNT = 8; // もじさがしの問題数
 
 /* ============================================================
@@ -363,12 +390,21 @@ function rangeLabel(r){
 function fitGrid(container, n){
   if(!container || n <= 0) return { cols:1, rows:1 };
   var rect = container.getBoundingClientRect();
-  var w = Math.max(rect.width, 120);
-  var h = Math.max(rect.height, 120);
+  /* 電子黒板モード(CSS zoom)では 画面上の 大きさが zoom ばい なので もどして はかる */
+  var z = AppUI.zoomOf(container);
+  var w = Math.max(rect.width / z, 120);
+  var h = Math.max(rect.height / z, 120);
+  /* カードの さいしょうの はば(--app-touch。黒板モードでは zoom で わった 値 = 画面の 上では 同じ 大きさ)と
+     すきまが 横に おさまる 列数まで にする(高さが たりない 画面で 列を ふやしすぎて 横に はみ出すのを ふせぐ) */
+  var minCell = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-touch')) || 72) / z;
+  var board = container.firstElementChild;
+  var gap = (board && parseFloat(getComputedStyle(board).rowGap)) || 16;
+  var maxCols = Math.max(1, Math.floor((w + gap) / (minCell + gap)));
   var bestCols = 1, bestSize = -1;
-  for(var cols=1; cols<=n; cols++){
+  for(var cols=1; cols<=Math.min(n, maxCols); cols++){
     var rows = Math.ceil(n/cols);
-    var cellW = w/cols, cellH = h/rows;
+    /* すきまの ぶんを ひいて くらべる(行が おおいと すきまで 高さが たりなくなる) */
+    var cellW = (w - gap*(cols-1))/cols, cellH = (h - gap*(rows-1))/rows;
     var size = Math.min(cellW, cellH);
     if(size > bestSize){ bestSize = size; bestCols = cols; }
   }
@@ -418,6 +454,7 @@ document.querySelectorAll('.k-range-btn').forEach(function(b){
     range = b.dataset.r;
     sfx('tap');
     updateBestBadge();
+    updateSearchAvail();
   });
 });
 
@@ -619,10 +656,25 @@ function buildBoard2(){
   $('board2').innerHTML = letters.map(tileHtml).join('');
   applyFitGrid($('board2-wrap'), letters.length);
 }
-function startSearch(){
-  mode = 'search';
+/* えらんだ 範囲の 文字で はじまる もじさがしの ことば */
+function searchPool(){
   var allowed = rangeLetters();
-  var pool = SEARCH_WORDS.filter(function(w){ return allowed.indexOf(w.word[0].toUpperCase()) >= 0; });
+  return SEARCH_WORDS.filter(function(w){ return allowed.indexOf(w.word[0].toUpperCase()) >= 0; });
+}
+/* 先生の ことばの リストに その 範囲の ことばが 1つも ないときは もじさがしを えらべなくして 案内を 出す
+   (以前は「0もん中 0もん」で すぐ おわっていた) */
+function updateSearchAvail(){
+  var ok = searchPool().length > 0;
+  $('mode-search').disabled = !ok;
+  var note = $('search-note');
+  note.textContent = ok ? '' : '🔍 もじさがしの ことばに ' + rangeLabel(range) + ' で はじまる ことばが ないので、もじさがしは できません。ほかの 文字を えらんでね(先生用せっていで ことばを ふやせます)';
+  note.classList.toggle('app-hidden', ok);
+}
+function startSearch(){
+  var allowed = rangeLetters();
+  var pool = searchPool();
+  if(!pool.length){ updateSearchAvail(); return; }
+  mode = 'search';
   sQuiz = shuffleArr(pool).slice(0, Math.min(SEARCH_COUNT, pool.length));
   sIdx = 0; sScore = 0;
   letters = shuffleArr(allowed);
@@ -726,18 +778,22 @@ var HELP =
   '<h4 style="margin:14px 0 4px;font-weight:800">🔍 もじさがし</h4>' +
   '<ul><li>絵と ことばを 見て(聞いて)、あたまの文字を さがそう</li></ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
-  '💡 <b>先生へ:</b> でんしこくばんモードは 電子黒板や 大きな画面に うつして、赤白 2チームが 交互に 代表者が 出て タップする対戦形式で ご利用ください。「ひとりで れんしゅう」の 自己ベストは この端末(ブラウザ)に ほぞんされます。' +
+  '💡 <b>先生へ:</b> でんしこくばんモードは 電子黒板や 大きな画面に うつして、赤白 2チームが 交互に 代表者が 出て タップする対戦形式で ご利用ください。「ひとりで れんしゅう」の 自己ベストは この端末(ブラウザ)に ほぞんされます。<br>' +
+  'モードせんたくの「⚙️ 先生用」で もじさがしの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。' +
   '</div>';
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    11. 初期化
    ============================================================ */
+AppUI.boardMode({ onChange: function(){
+  /* 黒板モードを とちゅうで きりかえたら 盤面を ならべなおす */
+  if(curScreen === 'board') applyFitGrid($('board-wrap'), letters.length);
+  else if(curScreen === 'search') applyFitGrid($('board2-wrap'), letters.length);
+} });
 show('scr-mode');
 updateBestBadge();
+updateSearchAvail();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__karutaState = function(){

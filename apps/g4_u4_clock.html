@@ -247,7 +247,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
           <div class="ck-actphrase" id="free-actphrase"></div>
         </div>
         <div class="app-btn-row">
-          <button type="button" class="app-big-btn blue" id="free-say">🔊 きいてみる</button>
+          <button type="button" class="app-big-btn blue" id="free-say" data-say>🔊 きいてみる</button>
         </div>
         <p class="ck-hint">🔊は じぶんが ききたいときに おそう。まずは じぶんの 口で 言ってみよう!</p>
       </div>
@@ -299,8 +299,10 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
       </div>
       <div id="intro-list"></div>
       <div class="app-btn-row">
-        <button type="button" class="app-big-btn blue" id="intro-say-all">🔊 ぜんぶ きいてみる</button>
+        <button type="button" class="app-big-btn blue" id="intro-say-all" data-say>🔊 ぜんぶ きいてみる</button>
       </div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-intro"></div>
       <div class="app-btn-row">
         <button type="button" class="app-big-btn sm outline" id="btn-intro-edit">✏️ つづきを つくる</button>
         <button type="button" class="app-big-btn sm green" id="btn-intro-new">🆕 あたらしく つくる</button>
@@ -333,7 +335,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
       <span class="ck-scorechip white">⚪ しろ <b id="battle-score-white">0</b></span>
     </div>
     <div class="app-btn-row">
-      <button type="button" class="app-big-btn sm blue" id="battle-say">🔊 きいてみる</button>
+      <button type="button" class="app-big-btn sm blue" id="battle-say" data-say>🔊 きいてみる</button>
       <button type="button" class="app-big-btn sm outline" id="battle-next">🎲 つぎの もんだい</button>
       <button type="button" class="app-big-btn sm gray" id="battle-reset">スコアを リセット</button>
     </div>
@@ -391,7 +393,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
       <div class="ck-cardpane">
         <div class="ck-qcard" id="quiz-qcard"></div>
         <div class="app-btn-row">
-          <button type="button" class="app-big-btn blue app-hidden" id="quiz-listen-btn">🔊 きいて みよう</button>
+          <button type="button" class="app-big-btn blue app-hidden" id="quiz-listen-btn" data-say>🔊 きいて みよう</button>
         </div>
         <button type="button" class="app-big-btn pink block" id="quiz-check">とけいを あわせたら おす!</button>
         <div class="ck-feedback" id="quiz-feedback"></div>
@@ -433,27 +435,57 @@ function makeStore(key){
 }
 
 /* ============================================================
-   1. データ(先生向け:ここを書きかえると 内容を変更できます)
-      hour は 1〜12、ampm は "AM" / "PM"、img は Picture Dictionary の
-      絵カードのファイル名。verb は「わたしの1日時計」で
+   1. データ(先生向け: ヘッダの「⚙️ 先生用」から かえて、URL と QR で くばれます)
+      en(label) は カードの ことば、hour は 1〜12、ampm は "AM" / "PM"、
+      img は Picture Dictionary の 絵カードのファイル名。verb は「わたしの1日時計」で
       "I ( verb ) at ( hour ):00." の文を つくるときに使う。
+      phrase は "It's wake-up time." の ような 文(空なら en から つくる)。
    ============================================================ */
-var SCHEDULE = [
-  { id:'wake',      hour:6,  ampm:'AM', label:'Wake-up Time',   verb:'get up',               phrase:"It's wake-up time.",   img:'wake up time.jpg',         emoji:'⏰' },
-  { id:'breakfast', hour:7,  ampm:'AM', label:'Breakfast Time', verb:'eat breakfast',        phrase:"It's breakfast time.", img:'breakfast time.jpg',       emoji:'🍞' },
-  { id:'school',    hour:8,  ampm:'AM', label:'School Time',    verb:'go to school',         phrase:"It's school time.",    img:'go to school.jpg',         emoji:'🎒' },
-  { id:'study',     hour:10, ampm:'AM', label:'Study Time',     verb:'study',                phrase:"It's study time.",     img:'study.jpg',                emoji:'✏️' },
-  { id:'lunch',     hour:12, ampm:'PM', label:'Lunch Time',     verb:'eat lunch',            phrase:"It's lunch time.",     img:'lunch time.jpg',           emoji:'🍱' },
-  { id:'snack',     hour:3,  ampm:'PM', label:'Snack Time',     verb:'eat a snack',          phrase:"It's snack time.",     img:'snack time.jpg',           emoji:'🍩' },
-  { id:'play',      hour:4,  ampm:'PM', label:'Play Time',      verb:'play with my friends', phrase:"It's play time.",      img:'play with my friends.jpg', emoji:'⚽' },
-  { id:'homework',  hour:5,  ampm:'PM', label:'Homework Time',  verb:'do my homework',       phrase:"It's homework time.",  img:'do my homework.jpg',       emoji:'📖' },
-  { id:'dinner',    hour:6,  ampm:'PM', label:'Dinner Time',    verb:'eat dinner',           phrase:"It's dinner time.",    img:'dinner time.jpg',          emoji:'🍛' },
-  { id:'tv',        hour:7,  ampm:'PM', label:'TV Time',        verb:'watch TV',             phrase:"It's TV time.",        img:'watch TV.jpg',             emoji:'📺' },
-  { id:'bath',      hour:8,  ampm:'PM', label:'Bath Time',      verb:'take a bath',          phrase:"It's bath time.",      img:'bath time.jpg',            emoji:'🛁' },
-  { id:'bed',       hour:9,  ampm:'PM', label:'Bed Time',       verb:'go to bed',            phrase:"It's bed time.",       img:'bed time.jpg',             emoji:'🌙' }
-];
+var CFG = AppUI.config({
+  id: 'g4_u4_clock',
+  title: 'なんじなにをする?時計アプリ',
+  lists: {
+    schedule: {
+      label: 'せいかつカード', min: 2, max: 16,
+      fields: { hour: 'じこく(1〜12)', ampm: 'AM / PM', verb: 'I ~ at 6:00. の ~', phrase: "It's ~ time. の 文(空なら つくる)" },
+      /* 先生が 足した カード: id は 英語、文は ことばから つくる */
+      derive: function(it){
+        return { id: it.en, verb: String(it.en).toLowerCase(), phrase: "It's " + String(it.en).toLowerCase() + '.' };
+      },
+      items: [
+  { id:'wake',      en:'Wake-up Time',   hour:6,  ampm:'AM', verb:'get up',               phrase:"It's wake-up time.",  img:'wake up time.jpg',         emoji:'⏰' },
+  { id:'breakfast', en:'Breakfast Time', hour:7,  ampm:'AM', verb:'eat breakfast',        phrase:"It's breakfast time.", img:'breakfast time.jpg',       emoji:'🍞' },
+  { id:'school',    en:'School Time',    hour:8,  ampm:'AM', verb:'go to school',         phrase:"It's school time.",   img:'go to school.jpg',         emoji:'🎒' },
+  { id:'study',     en:'Study Time',     hour:10, ampm:'AM', verb:'study',                phrase:"It's study time.",    img:'study.jpg',                emoji:'✏️' },
+  { id:'lunch',     en:'Lunch Time',     hour:12, ampm:'PM', verb:'eat lunch',            phrase:"It's lunch time.",    img:'lunch time.jpg',           emoji:'🍱' },
+  { id:'snack',     en:'Snack Time',     hour:3,  ampm:'PM', verb:'eat a snack',          phrase:"It's snack time.",    img:'snack time.jpg',           emoji:'🍩' },
+  { id:'play',      en:'Play Time',      hour:4,  ampm:'PM', verb:'play with my friends', phrase:"It's play time.",     img:'play with my friends.jpg', emoji:'⚽' },
+  { id:'homework',  en:'Homework Time',  hour:5,  ampm:'PM', verb:'do my homework',       phrase:"It's homework time.", img:'do my homework.jpg',       emoji:'📖' },
+  { id:'dinner',    en:'Dinner Time',    hour:6,  ampm:'PM', verb:'eat dinner',           phrase:"It's dinner time.",   img:'dinner time.jpg',          emoji:'🍛' },
+  { id:'tv',        en:'TV Time',        hour:7,  ampm:'PM', verb:'watch TV',             phrase:"It's TV time.",       img:'watch TV.jpg',             emoji:'📺' },
+  { id:'bath',      en:'Bath Time',      hour:8,  ampm:'PM', verb:'take a bath',          phrase:"It's bath time.",     img:'bath time.jpg',            emoji:'🛁' },
+  { id:'bed',       en:'Bed Time',       hour:9,  ampm:'PM', verb:'go to bed',            phrase:"It's bed time.",      img:'bed time.jpg',             emoji:'🌙' }
+      ]
+    }
+  }
+});
+/* 先生用せってい の 値を ととのえる(じこくは 1〜12 の 数、AM / PM。じこくが よめない カードは つかわない) */
+function fixSchedule(it){
+  it.hour = parseInt(it.hour, 10);
+  it.ampm = String(it.ampm || '').toUpperCase() === 'PM' ? 'PM' : 'AM';
+  it.label = it.en;
+  if(!it.id) it.id = it.en;
+  if(!it.verb) it.verb = String(it.en).toLowerCase();
+  if(!it.phrase) it.phrase = "It's " + String(it.en).toLowerCase() + '.';
+  return it;
+}
+function okHour(it){ return it.hour >= 1 && it.hour <= 12; }
+var SCHEDULE = CFG.list('schedule').map(fixSchedule).filter(okHour);
+if(SCHEDULE.length < 2) SCHEDULE = CFG.defaults('schedule').map(fixSchedule);
+/* ほぞんした 1日時計が 先生の リストに ない カードを ふくんでいても 絵が 出るように、
+   さいしょの カードも 引けるように しておく */
 var ACT_BY_ID = {};
-SCHEDULE.forEach(function(it){ ACT_BY_ID[it.id] = it; });
+CFG.defaults('schedule').map(fixSchedule).concat(SCHEDULE).forEach(function(it){ ACT_BY_ID[it.id] = it; });
 
 var NUM_EN = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 function hourWord(h){ return NUM_EN[h] || String(h); }
@@ -672,10 +704,8 @@ function renderPalette(){
     card.tabIndex = 0;
     card.setAttribute('data-id', item.id);
 
-    var sayBtn = document.createElement('button');
-    sayBtn.type = 'button'; sayBtn.className = 'ck-say'; sayBtn.textContent = '🔊';
-    sayBtn.setAttribute('aria-label', item.label + ' を きく');
-    sayBtn.addEventListener('click', function(ev){ ev.stopPropagation(); sfx('tap'); say(item.phrase); });
+    var sayBtn = AppUI.sayButton(item.phrase, { className:'ck-say', aria: item.label + ' を きく 🔊' });
+    sayBtn.addEventListener('click', function(ev){ ev.stopPropagation(); });   /* カードを えらばない */
     card.appendChild(sayBtn);
 
     var imgBox = document.createElement('div');
@@ -751,9 +781,7 @@ function renderInfo(){
   box.appendChild(row);
 
   var btnrow = document.createElement('div'); btnrow.className = 'app-btn-row'; btnrow.style.marginTop = '10px';
-  var sayBtn = document.createElement('button');
-  sayBtn.type = 'button'; sayBtn.className = 'app-big-btn sm blue'; sayBtn.textContent = '🔊 きいてみる';
-  sayBtn.addEventListener('click', function(){ sfx('tap'); say(sentence); });
+  var sayBtn = AppUI.sayButton(sentence, { className:'app-big-btn sm blue', label:'🔊 きいてみる', aria: sentence + ' を きく 🔊' });
   var rmBtn = document.createElement('button');
   rmBtn.type = 'button'; rmBtn.className = 'app-big-btn sm outline'; rmBtn.textContent = '✕ はずす';
   rmBtn.addEventListener('click', function(){
@@ -829,11 +857,7 @@ function renderIntro(){
     var t1 = document.createElement('div'); t1.className = 'ck-infotime'; t1.textContent = digital(row.hour, row.ampm);
     var t2 = document.createElement('div'); t2.className = 'ck-infosentence'; t2.textContent = sentence;
     txt.appendChild(t1); txt.appendChild(t2); el.appendChild(txt);
-    var sBtn = document.createElement('button');
-    sBtn.type = 'button'; sBtn.className = 'ck-say'; sBtn.textContent = '🔊';
-    sBtn.setAttribute('aria-label', sentence + ' を きく');
-    sBtn.addEventListener('click', function(){ sfx('tap'); say(sentence); });
-    el.appendChild(sBtn);
+    el.appendChild(AppUI.sayButton(sentence, { className:'ck-say', aria: sentence + ' を きく 🔊' }));
     wrap.appendChild(el);
   });
   if(!mydaySavedFlag && list.length){
@@ -851,14 +875,15 @@ function loadSavedMyday(){
   var a = mydayStore.get([]);
   return (a && a.length !== undefined) ? a : [];
 }
+function introSentences(){
+  return sortedList(mydayPlan).map(function(row){ return daySentence(ACT_BY_ID[row.actId], row.hour); });
+}
 $('intro-say-all').addEventListener('click', function(){
   sfx('tap');
-  var list = sortedList(mydayPlan);
-  list.forEach(function(row, i){
-    var item = ACT_BY_ID[row.actId];
-    setTimeout(function(){ say(daySentence(item, row.hour)); }, i*1700);
-  });
+  AppUI.speakQueue(introSentences());   /* つづけて 読む(キットの 読み上げ列) */
 });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder('#rec-intro', { model: introSentences });
 $('btn-intro-edit').addEventListener('click', function(){ sfx('tap'); go('myday'); });
 $('btn-intro-new').addEventListener('click', function(){
   sfx('tap'); mydayPlan = emptyPlan(); mydaySavedFlag = false; saveDraft(); go('myday');
@@ -1136,6 +1161,7 @@ var HELP =
   '<li>とけいの まわりの ○を タップすると、そこに おける</li>' +
   '<li>○を タップすると 中みが 見られる。🔊で 聞いたり、✕で はずしたり できるよ</li>' +
   '<li>「できた!」で しょうかい画面。じぶんの 口で "I get up at 6:00." のように 言ってみよう</li>' +
+  '<li>しょうかい画面の 🎙 ろくおん で じぶんの声を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
   '</ul>' +
   '<h4 style="margin:14px 0 4px;font-weight:800">⚔️ こうはくせん(電子黒板・2チーム)</h4>' +
   '<ul>' +
@@ -1150,12 +1176,10 @@ var HELP =
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
   '💡 <b>先生へ:</b> このアプリは 場面や 正誤にかかわらず 英語を 自動で 読み上げません。' +
   '🔊は あくまで モデル発音の 確認用です。"What time is it?" "It\'s ~ o\'clock." のやり取りは ' +
-  '<b>子ども自身の 声</b>で 行わせてください。「こうはくせん」は 電子黒板に 映して クラス全体で 使うと もりあがります。</div>';
+  '<b>子ども自身の 声</b>で 行わせてください。「こうはくせん」は 電子黒板に 映して クラス全体で 使うと もりあがります。' +
+  '<br>ヘッダの「⚙️ 先生用」で せいかつカード(ことば・じこく・文)を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    8. 画面きりかえ
@@ -1188,6 +1212,7 @@ $('btn-home').addEventListener('click', function(){ sfx('tap'); go('mode'); });
 buildMydayRing();
 renderFree();
 go('mode');
+AppUI.boardMode();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__clockState = function(){

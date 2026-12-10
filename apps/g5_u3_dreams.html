@@ -181,6 +181,8 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
         </div>
       </div>
     </div>
+    <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-dream"></div>
     <div class="app-btn-row">
       <button type="button" class="app-big-btn gray" id="btn-redo">えらび直す</button>
     </div>
@@ -248,24 +250,34 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
 <script src="../shared/app-ui.js"></script>
 <script>
 /* ============================================================
-   データ(先生向け:ここを書きかえると内容を変えられます)
+   データ(先生向け:教科と 職業の リストは ヘッダの「⚙️ 先生用」から かえて、
+   URL と QR で くばれます)
    ============================================================ */
 const QUIZ_COUNT = 5;
 
-const SUBJECTS = [
+const CFG = AppUI.config({
+  id: "g5_u3_dreams",
+  title: "将来の夢マッチング",
+  lists: {
+    subject: { label: "教科", min: 2, max: 16, items: [
   { en:"Japanese",        img:"Japanese.jpg",        emoji:"📖" },
   { en:"math",            img:"math.jpg",            emoji:"➗" },
   { en:"science",         img:"science.jpg",         emoji:"🧪" },
   { en:"social studies",  img:"social studies.jpg",  emoji:"🗾" },
   { en:"music",           img:"music.jpg",           emoji:"🎵" },
   { en:"arts and crafts", img:"arts and crafts.jpg", emoji:"🎨" },
-  { en:"P.E.",            img:null,                  emoji:"🤸" },
+  { en:"P.E.",            img:"PE.jpg",              emoji:"🤸" },
   { en:"English",         img:"English.jpg",         emoji:"🔤" },
   { en:"home economics",  img:"home economics.jpg",  emoji:"🍳" },
   { en:"calligraphy",     img:"calligraphy.jpg",     emoji:"🖌️" },
-];
-/* hint は 日本語の なぞなぞ。英単語の訳ではないので 併記には あたらない。 */
-const JOBS = [
+    ]},
+    /* hint は 日本語の なぞなぞ。英単語の訳ではないので 併記には あたらない。 */
+    job: {
+      label: "職業", min: 4, max: 24,
+      fields: { article: "a / an", related: "おすすめの 教科(英語・, で 区切る)", hint: "クイズの ヒント(日本語)" },
+      /* 先生が 足した 職業で a / an が 空のときは 母音で きめる */
+      derive: it => ({ article: /^[aeiou]/i.test(String(it.en)) ? "an" : "a" }),
+      items: [
   { en:"teacher",         img:"teacher.jpg",         emoji:"🧑‍🏫", article:"a",  related:["Japanese","math"],          hint:"学校で みんなに 教えるよ" },
   { en:"doctor",          img:"doctor.jpg",          emoji:"🧑‍⚕️", article:"a",  related:["science"],                  hint:"病気の 人を 助けるよ" },
   { en:"vet",             img:"vet.jpg",             emoji:"🐾",   article:"a",  related:["science"],                  hint:"動物の お医者さんだよ" },
@@ -278,7 +290,18 @@ const JOBS = [
   { en:"astronaut",       img:"astronaut.jpg",       emoji:"🚀",   article:"an", related:["science","math"],           hint:"ロケットで 宇宙へ 行くよ" },
   { en:"firefighter",     img:"firefighter.jpg",     emoji:"🚒",   article:"a",  related:["P.E."],                     hint:"火事から まちを まもるよ" },
   { en:"baker",           img:"baker.jpg",           emoji:"🍞",   article:"a",  related:["home economics"],           hint:"朝はやくから パンを やくよ" },
-];
+    ]}
+  }
+});
+const SUBJECTS = CFG.list("subject");
+/* related は 先生用せっていでは「science, math」の ような 文字列で くるので 配列に そろえる */
+const JOBS = CFG.list("job").map(j => Object.assign(j, {
+  article: j.article === "an" ? "an" : "a",
+  related: Array.isArray(j.related) ? j.related : String(j.related || "").split(",").map(x => x.trim()).filter(Boolean),
+  hint: j.hint || ""
+}));
+/* ひとりクイズ・ヒントの れいは おすすめの 教科が ある 職業だけで 出す */
+const QUIZ_JOBS = JOBS.filter(j => j.related.length);
 
 /* ============================================================
    共通
@@ -325,9 +348,11 @@ function show(name){
    じぶんの夢をつくる
    ============================================================ */
 let selJob = null, selSubject = null;
+/* P.E. の ように 「.」で おわる 教科で 「P.E..」に ならないように */
+function studyLine(subj){ return `I want to study ${String(subj).replace(/\.$/, "")}.`; }
 function dreamLines(){
   return [
-    `I want to study ${selSubject.en}.`,
+    studyLine(selSubject.en),
     `I want to be ${selJob.article} ${selJob.en}.`,
   ];
 }
@@ -372,26 +397,30 @@ $("btn-check").addEventListener("click", () => {
 });
 $("btn-say-study").addEventListener("click", () => { sfx("tap"); say(dreamLines()[0]); });
 $("btn-say-be").addEventListener("click", () => { sfx("tap"); say(dreamLines()[1]); });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-dream", { model: () => (selJob && selSubject) ? dreamLines() : [] });
 $("btn-back-subject").addEventListener("click", () => { sfx("tap"); show("subject"); });
 $("btn-back-job").addEventListener("click", () => { sfx("tap"); show("job"); });
 $("btn-redo").addEventListener("click", () => { sfx("tap"); buildJobs(); show("job"); });
 
 /* ============================================================
    ヒントクイズ(2人ぐみ)
-   お題は 既定で かくれていて、👀 を おすと PEEK_MS だけ見える。
+   お題は 既定で かくれていて、👀 を おすと 4秒だけ見える(AppUI.peek)。
    1台を2人で のぞきこむ ことが 多いので、見っぱなしに ならないようにする。
+   こたえが 出たら(pLock)お題は 見せたままに する。
    ============================================================ */
-const PEEK_MS = 4000;
-let peekTimer = null;
 let pTarget = null, pLock = false;
 let pStat = { total:0, ok:0 };
 
-function maskSecret(){
-  $("p-secret").classList.add("masked");
-  $("p-cover").style.display = "";
-  $("btn-peek").textContent = "👀 見る";
-  clearTimeout(peekTimer);
+function paintSecret(open){
+  $("p-secret").classList.toggle("masked", !open);
+  $("p-cover").style.display = open ? "none" : "";
 }
+const pk = AppUI.peek({
+  button: "#btn-peek", toggle: true,
+  enabled: () => !!pTarget && !pLock,
+  render: open => paintSecret(open || pLock)
+});
 function renderPairScore(){
   $("p-total").textContent = pStat.total;
   $("p-ok").textContent = pStat.ok;
@@ -407,9 +436,9 @@ function newPairRound(){
   s.appendChild(nm);
   const sug = document.createElement("div");
   sug.className = "sug";
-  sug.textContent = `ヒントの れい: I want to study ${pTarget.related[0]}.`;
+  sug.textContent = pTarget.related.length ? `ヒントの れい: ${studyLine(pTarget.related[0])}` : "";
   s.appendChild(sug);
-  maskSecret();
+  pk.close();
 
   const opts = shuffle([pTarget, ...shuffle(JOBS.filter(j => j.en !== pTarget.en)).slice(0, 5)]);
   const g = $("p-opts"); g.innerHTML = "";
@@ -430,27 +459,11 @@ function newPairRound(){
       sfx("wrong");
     }
     /* こたえが 出たので お題を 見せてよい */
-    $("p-secret").classList.remove("masked");
-    $("p-cover").style.display = "none";
-    clearTimeout(peekTimer);
+    pk.close();
     renderPairScore();
   }})));
   $("p-msg").textContent = ""; $("p-msg").className = "msg";
 }
-$("btn-peek").addEventListener("click", () => {
-  if(!pTarget || pLock) return;
-  sfx("tap");
-  const s = $("p-secret");
-  if(s.classList.contains("masked")){
-    s.classList.remove("masked");
-    $("p-cover").style.display = "none";
-    $("btn-peek").textContent = "🙈 かくす";
-    clearTimeout(peekTimer);
-    peekTimer = setTimeout(maskSecret, PEEK_MS);
-  }else{
-    maskSecret();
-  }
-});
 $("btn-p-next").addEventListener("click", () => { sfx("tap"); newPairRound(); });
 
 /* ============================================================
@@ -458,7 +471,7 @@ $("btn-p-next").addEventListener("click", () => { sfx("tap"); newPairRound(); })
    ============================================================ */
 let quiz = { qs:[], idx:0, score:0, lock:false };
 function startQuiz(){
-  quiz = { qs: shuffle(JOBS).slice(0, QUIZ_COUNT), idx:0, score:0, lock:false };
+  quiz = { qs: shuffle(QUIZ_JOBS.length ? QUIZ_JOBS : JOBS).slice(0, QUIZ_COUNT), idx:0, score:0, lock:false };
   drawQuizQ();
   show("quiz");
 }
@@ -467,11 +480,11 @@ function drawQuizQ(){
   quiz.lock = false;
   $("q-progress").textContent = quiz.idx + 1;
   $("q-score").textContent = quiz.score;
-  const subj = j.related[0];
-  const line = `I want to study ${subj}.`;
+  const subj = j.related[0] || "";
+  const line = subj ? studyLine(subj) : "";
   $("q-line").textContent = line;
   $("q-line").dataset.t = line;
-  $("q-hint").textContent = `ヒント: ${j.hint}。この人が なりたいのは…？`;
+  $("q-hint").textContent = (j.hint ? `ヒント: ${j.hint}。` : "") + "この人が なりたいのは…？";
   const wrongs = shuffle(JOBS.filter(x => x.en !== j.en && !x.related.includes(subj))).slice(0, 3);
   const g = $("q-opts"); g.innerHTML = "";
   shuffle([j, ...wrongs]).forEach(o => g.appendChild(pickCard(o, { onPick: (item, el) => {
@@ -517,7 +530,7 @@ $("btn-q-say").addEventListener("click", () => {
 $("mode-match").addEventListener("click", () => { sfx("tap"); buildJobs(); show("job"); });
 $("mode-pair").addEventListener("click", () => { sfx("tap"); renderPairScore(); newPairRound(); show("pair"); });
 $("mode-quiz").addEventListener("click", () => { sfx("tap"); startQuiz(); });
-$("btn-home").addEventListener("click", () => { sfx("tap"); clearTimeout(peekTimer); show("home"); });
+$("btn-home").addEventListener("click", () => { sfx("tap"); pk.close(); show("home"); });
 
 const HELP = `
 <p><b>💭 なりたい職業と 学びたい教科を つなげて、夢を 英語で 言う アプリだよ。</b></p>
@@ -527,6 +540,7 @@ const HELP = `
   <li>職業 → 教科の 順に えらぶ（⭐は おすすめ。ちがう教科でも OK）</li>
   <li><b>できあがる前に</b>「まず じぶんで 言ってみよう」の 画面が 出ます。
       声に出して 言ってから「たしかめる」を おそう</li>
+  <li>できた カードの 🎙 ろくおん で じぶんの声を とって、お手本(🔊)と 聞きくらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>
 </ul>
 <h4 style="margin:14px 0 4px;font-weight:800">🎤 ヒントクイズ（2人ぐみ）</h4>
 <ul>
@@ -540,12 +554,11 @@ const HELP = `
   💡 <b>先生へ:</b> 以前は えらぶたびに アプリが 英語を 読み上げていましたが、やめました。
   言うのは 子どもです。🔊 は 言い方の モデルとしてだけ つかってください。
   2人組は 出す人だけが お題を 見られる <b>情報差</b> があるので、
-  英語で 説明する 必然性が 生まれます。
+  英語で 説明する 必然性が 生まれます。<br>
+  ヘッダの「⚙️ 先生用」で 教科と 職業(おすすめの 教科・クイズの ヒントも)を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
 </div>`;
-$("btn-help").addEventListener("click", () => {
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
+AppUI.boardMode();
 
 buildJobs();
 renderPairScore();

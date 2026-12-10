@@ -176,6 +176,8 @@ main{max-width:900px;margin:0 auto;padding:16px 16px 72px}
         <button type="button" class="app-big-btn sm gray" id="btn-jp">👀 日本語</button>
       </div>
       <div id="dialog-area"></div>
+      <!-- じぶんの声で やりとりを 読んで ろくおん → お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-dialog" style="margin-top:14px"></div>
     </div>
 
     <div class="step app-hidden" id="step-react">
@@ -284,12 +286,13 @@ const $ = id => document.getElementById(id);
 function sfx(n){ try{ if(window.AppUI && AppUI.sfx && AppUI.sfx[n]) AppUI.sfx[n](); }catch(e){} }
 /* 発話は 🔊 か data-say の操作子からだけ。画面が変わっただけでは呼ばない。 */
 function say(text){ try{ if(window.AppUI && AppUI.speak) AppUI.speak(text); }catch(e){} }
-function sayLines(lines){ try{ if(window.AppUI && AppUI.speakQueue) AppUI.speakQueue(lines); }catch(e){} }
 
 /* ============================================================
    お題(学習指導要領・主要教科書の単元に対応)
+   先生向け: お題(学年ごと)と「会話を つなぐ ひとこと」は ヘッダの「⚙️ 先生用」から
+   かえて、URL と QR で くばれます。お手本の やりとりは A・B・A・B の 4行。
    ============================================================ */
-const TOPICS = {
+const TOPIC_DEFAULTS = {
   g5:[
     {jp:"すきなもの・こと", en:"What do you like?", d:[
       ["A","Hello! What sport do you like?","こんにちは! 何のスポーツが好き?"],
@@ -375,10 +378,57 @@ const TOPICS = {
       ["B","It was a little scary, but exciting!","ちょっとこわかったけど、ワクワクした!"]]}
   ]
 };
-const REACTIONS = [
+const REACTION_DEFAULTS = [
   "Nice!","Me too!","Really?","Wow!","Sounds good!","That's great!",
   "How about you?","I see.","Good idea!","Oh no!","Lucky you!","Why?"
 ];
+/* お題 → 先生用せっていの 1行(お題の 英語・日本語と、A/B の せりふ 4つ)。
+   d(日本語訳つきの やりとり)は せっていに 出さず、せりふが 同じ あいだは そのまま つかう */
+const topicItem = t => ({ en:t.en, jp:t.jp, l1:t.d[0][1], l2:t.d[1][1], l3:t.d[2][1], l4:t.d[3][1],
+                          talk:t.d.map(l => l[1]).join("\n"), d:t.d });
+const legacyOf = it => [it.l1, it.l2, it.l3, it.l4].map(x => String(x || "").trim());
+const TOPIC_LIST = {
+  base: ["en"], min: 1, max: 16,
+  /* やりとりは 1つの 長い らん(1行に 1つ。A→B→A→B の じゅん)。
+     l1〜l4 は 前の 形(せりふごとの 80字の らん)の URL を 読む ためだけに のこす(パネルには 出ない) */
+  fields: { jp:"お題(日本語)",
+            l1:{ label:"A のせりふ 1", hidden:true }, l2:{ label:"B のせりふ 1", hidden:true },
+            l3:{ label:"A のせりふ 2", hidden:true }, l4:{ label:"B のせりふ 2", hidden:true },
+            talk:{ label:"A / B の やりとり(1行に 1つ。A→B→A→B の じゅん)", multiline:true, max:400, rows:4 } },
+  /* 前の 形の URL(せりふ 1〜4 を かえた もの)は、パネルの 長い らんにも その せりふを 出す */
+  migrate: it => {
+    const legacy = legacyOf(it);
+    const base = Array.isArray(it.d) ? it.d.map(l => l[1]) : [];
+    const changed = legacy.some((l, i) => l !== (base[i] || ""));
+    if(changed && String(it.talk || "").trim() === base.join("\n")) it.talk = legacy.filter(Boolean).join("\n");
+    return it;
+  }
+};
+const CFG = AppUI.config({
+  id: "smalltalk",
+  title: "Small Talk トレーナー",
+  lists: {
+    topic5: Object.assign({ label: "5年の お題(英語の お題 → 日本語 → A/B の やりとり)", items: TOPIC_DEFAULTS.g5.map(topicItem) }, TOPIC_LIST),
+    topic6: Object.assign({ label: "6年の お題(英語の お題 → 日本語 → A/B の やりとり)", items: TOPIC_DEFAULTS.g6.map(topicItem) }, TOPIC_LIST),
+    reaction: { label: "会話を つなぐ ひとこと", base: ["en"], min: 3, max: 20, items: REACTION_DEFAULTS.map(en => ({ en })) }
+  }
+});
+/* やりとりが 既定と 同じなら 日本語訳つきの d を、かわっていれば その せりふから やりとりを つくる(訳なし)。
+   1行目が A、2行目が B … と こうごに。前の 形の URL(せりふ 1〜4)は 前と おなじ 読み方 */
+function topicFrom(it){
+  const talk = String(it.talk == null ? "" : it.talk).split("\n").map(x => x.trim()).filter(Boolean);
+  const legacy = legacyOf(it);
+  const base = Array.isArray(it.d) ? it.d : null;
+  const baseText = base ? base.map(l => l[1]).join("\n") : "";
+  let d;
+  if(talk.join("\n") === baseText && base && base.every((l, i) => l[1] === legacy[i])) d = base;
+  else if(legacy.some(Boolean) && talk.join("\n") === legacy.filter(Boolean).join("\n"))
+    d = legacy.map((t, i) => [i % 2 ? "B" : "A", t, ""]).filter(l => l[1]);   /* 前の 形(空の せりふが あっても A/B は もとの 位置) */
+  else d = talk.map((t, i) => [i % 2 ? "B" : "A", t, ""]);
+  return { jp: String(it.jp || "").trim() || it.en, en: it.en, d: d.length ? d : [["A", it.en, ""]] };
+}
+const TOPICS = { g5: CFG.list("topic5").map(topicFrom), g6: CFG.list("topic6").map(topicFrom) };
+const REACTIONS = CFG.list("reaction").map(r => r.en);
 
 let grade = "g5";
 let current = null;      /* いま えらばれている お題 */
@@ -481,12 +531,8 @@ function renderDialog(){
     jpEl.textContent = jp;
     txt.appendChild(enEl); txt.appendChild(jpEl);
 
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "この行を きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); say(en); });
-
-    row.appendChild(av); row.appendChild(txt); row.appendChild(btn);
+    row.appendChild(av); row.appendChild(txt);
+    row.appendChild(AppUI.sayButton(en, { className:"say", aria:"この行を きく 🔊" }));
     area.appendChild(row);
   });
 }
@@ -499,8 +545,10 @@ $("btn-jp").addEventListener("click", () => {
 $("btn-say-all").addEventListener("click", () => {
   if(!current) return;
   sfx("tap");
-  sayLines(current.d.map(line => line[1]));
+  AppUI.speakQueue(current.d.map(line => line[1]));
 });
+/* じぶんの声で やりとりを 読んで ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-dialog", { model: () => current ? current.d.map(line => line[1]) : [] });
 
 /* ============================================================
    3. 会話を つなぐ ひとこと
@@ -508,15 +556,8 @@ $("btn-say-all").addEventListener("click", () => {
 function buildReactChips(){
   const box = $("react-chips");
   box.innerHTML = "";
-  REACTIONS.forEach(r => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = r;
-    /* data-say = 「おしたときだけ 鳴る」しるし。かってに 鳴る音では ない。 */
-    b.setAttribute("data-say", r);
-    b.addEventListener("click", () => { sfx("tap"); say(r); });
-    box.appendChild(b);
-  });
+  /* おしたときだけ 鳴る(AppUI.sayButton は data-say の しるしを つける) */
+  REACTIONS.forEach(r => box.appendChild(AppUI.sayButton(r, { className:"react", label:r, aria:r })));
 }
 
 /* ============================================================
@@ -689,15 +730,17 @@ const HELP = `
 </ol>
 <h4>📝 ふりかえり</h4>
 <p>チェックと、その日 つかえた ひとことの 一覧が 出ます。</p>
+<h4>🎙 ろくおん</h4>
+<p>お手本の やりとりの 下の 🎙 ろくおん で じぶんの声を とって、お手本(🔊)と 聞きくらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)。</p>
 <div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">
   💡 <b>先生へ:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。<br>
   お手本は「型の 暗記」ではなく、つなぎ方の イメージづくりに。<b>本番の トークタイムが 主役</b>です。<br>
-  日本語訳を はじめ かくしているのは、まず 英語のまま 読む・聞く 時間を つくるためです。
+  日本語訳を はじめ かくしているのは、まず 英語のまま 読む・聞く 時間を つくるためです。<br>
+  ヘッダの「⚙️ 先生用」で 学年ごとの お題(A/B の やりとり)と 会話を つなぐ ひとことを かえ、URL と QR で くばれます
+  (せりふを かえた お題は 日本語訳なしに なります)。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
 </div>`;
-$("btn-help").addEventListener("click", () => {
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
+AppUI.boardMode();
 
 /* ============================================================
    起動(音も 発話も しない)

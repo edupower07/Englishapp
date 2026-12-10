@@ -1,0 +1,45 @@
+# アプリの 受け入れ検査(tools/check_app.py)と 操作シナリオ(tests/)を 走らせる。
+# PictureDictionary の 絵カード画像は CI には ないので、絵文字フォールバックで 検査する。
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Playwright を 入れる
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: 静的サーバを 起動
+        run: |
+          python -m http.server 8000 >/dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/index.html >/dev/null && break; sleep 1; done
+
+      - name: 受け入れ検査(全アプリ 13項目)
+        run: python tools/check_app.py -q
+
+      - name: 操作シナリオ
+        env:
+          PD_IMAGES: /nonexistent   # 絵カードが 無い 環境と して 走らせる
+        run: python tests/run.py
+
+      - name: 失敗したときの スクリーンショット
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-screens
+          path: tests/_out/
+          if-no-files-found: ignore

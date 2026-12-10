@@ -223,6 +223,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
       <div class="diary-body" id="diary-lines"></div>
       <div class="diary-foot">文をタップすると1文ずつ読み上げます</div>
     </div>
+    <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-diary"></div>
     <div class="actions">
       <button class="big-btn" id="btn-speak-all">🔊 ぜんぶ読み上げ</button>
       <button class="big-btn" id="btn-again-try" style="background:var(--green)">🔁 もういちど言ってみよう</button>
@@ -238,11 +240,7 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
       相手に 英語で きいて、こたえを 絵で 記録しよう。<br>
       きき方が わからなければ 🔊。<b>こたえは 相手の口から</b> 聞き出してね。
     </p>
-    <div class="iv-name">
-      <input type="text" id="iv-who" placeholder="Kenta" maxlength="12" autocomplete="off" aria-label="相手の名前をローマ字で入力">
-      <button type="button" class="hs on" data-h="He">He</button>
-      <button type="button" class="hs" data-h="She">She</button>
-    </div>
+    <div id="iv-name"></div>
     <div id="iv-qs"></div>
     <div class="actions">
       <button class="big-btn" id="btn-iv-make" disabled>相手の 日記を つくる ▶</button>
@@ -286,7 +284,14 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
 // ============================================================
 const IMG_BASE = "https://edupower07.github.io/PictureDictionary/images/";
 
-const PLACES = [
+/* ことばの リストは ヘッダの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   id は 先生が 足した ことばには 自動で つきます(英語から つくる)。 */
+const slugId = it => ({ id: String(it.en).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "x" });
+const CFG = AppUI.config({
+  id: "g6_u4_summer",
+  title: "サマーバケーション思い出マップ",
+  lists: {
+    place: { label: "行ったところ(I went to 〜.)", min: 2, max: 16, derive: slugId, items: [
   { id:"beach",     en:"the beach", img:"beach.jpg",               emoji:"🏖️" },
   { id:"mountains", en:"the mountains", img:"mountain.jpg",            emoji:"⛰️" },
   { id:"river",     en:"the river", img:"river.jpg",               emoji:"🏞️" },
@@ -296,31 +301,37 @@ const PLACES = [
   { id:"museum",    en:"the museum", img:"museum.jpg",              emoji:"🏛️" },
   { id:"fireworks", en:"a fireworks festival", img:"a fireworks festival.jpg",emoji:"🎆" },
   { id:"hotspring", en:"a hot spring", img:"hot spring.jpg",          emoji:"♨️" },
-  { id:"grandp",    en:"my grandparents' house", img:"grandmother.jpg",         emoji:"👵" },
-];
-const ACTIVITIES = [
+  { id:"grandp",    en:"my grandparents' house", img:"grandmother.jpg",         emoji:"👵" }
+    ]},
+    act: { label: "楽しんだこと(I enjoyed 〜.)", min: 2, max: 12, derive: slugId, items: [
   { id:"swimming", en:"swimming", img:"swimming.jpg",     emoji:"🏊" },
   { id:"fishing",  en:"fishing", img:"fishing.jpg",      emoji:"🎣" },
   { id:"camping",  en:"camping", img:"camping trip.jpg", emoji:"⛺" },
-  { id:"hiking",   en:"hiking", img:null,               emoji:"🥾" },
-  { id:"shopping", en:"shopping", img:null,               emoji:"🛍️" },
-  { id:"reading",  en:"reading", img:null,               emoji:"📚" },
-];
-const FOODS = [
+  { id:"hiking",   en:"hiking", img:"hiking.jpg",       emoji:"🥾" },
+  { id:"shopping", en:"shopping", img:"shopping.jpg",     emoji:"🛍️" },
+  { id:"reading",  en:"reading", img:"read.jpg",         emoji:"📚" }
+    ]},
+    food: { label: "食べたもの(I ate 〜.)", min: 2, max: 12, derive: slugId, items: [
   { id:"watermelon", en:"watermelon", img:"watermelon.jpg",     emoji:"🍉" },
   { id:"icecream",   en:"ice cream", img:"ice cream.jpg",      emoji:"🍦" },
-  { id:"shavedice",  en:"shaved ice", img:null,                 emoji:"🍧" },
+  { id:"shavedice",  en:"shaved ice", img:"shaved ice.jpg",     emoji:"🍧" },
   { id:"curry",      en:"curry and rice", img:"curry and rice.jpg", emoji:"🍛" },
-  { id:"noodles",    en:"noodles", img:"noodles.jpg",        emoji:"🍜" },
-];
-const FEELINGS = [
+  { id:"noodles",    en:"noodles", img:"noodles.jpg",        emoji:"🍜" }
+    ]},
+    feel: { label: "どうだった?(It was 〜.)", min: 2, max: 12, derive: slugId, items: [
   { id:"fun",       en:"fun", img:"fun.jpg",       emoji:"😄" },
   { id:"great",     en:"great", img:"great.jpg",     emoji:"👍" },
   { id:"exciting",  en:"exciting", img:"exciting.jpg",  emoji:"🤩" },
   { id:"delicious", en:"delicious", img:"delicious.jpg", emoji:"😋" },
   { id:"beautiful", en:"beautiful", img:"beautiful.jpg", emoji:"✨" },
-  { id:"nice",      en:"nice", img:"nice.jpg",      emoji:"🙂" },
-];
+  { id:"nice",      en:"nice", img:"nice.jpg",      emoji:"🙂" }
+    ]}
+  }
+});
+const PLACES = CFG.list("place");
+const ACTIVITIES = CFG.list("act");
+const FOODS = CFG.list("food");
+const FEELINGS = CFG.list("feel");
 const STORAGE_KEY = "summer_map_pins_v1"; // ピンの保存先(この端末のみ)
 
 // ============================================================
@@ -352,11 +363,14 @@ function show(id){
   $("btn-new").classList.toggle("hidden", id === "scr-home" || id === "scr-interview");
   window.scrollTo(0, 0);
 }
+/* 先生が ふやした ことばに 記号が 入っても HTML が こわれない ように */
+const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const escJ = s => String(s == null ? "" : s).replace(/[&<>"'`\\]/g, "");
 function chipHTML(item){
   const inner = item.img
-    ? `<div class="cimg"><img src="${IMG_BASE + encodeURIComponent(item.img)}" alt="${item.en}" onerror="this.outerHTML='<span class=&quot;cemoji&quot;>${item.emoji}</span>'"></div>`
-    : `<span class="cemoji">${item.emoji}</span>`;
-  return `<div class="chip" data-id="${item.id}">${inner}<div class="clabel">${item.en}</div></div>`;
+    ? `<div class="cimg"><img src="${IMG_BASE + encodeURIComponent(item.img)}" alt="${escH(item.en)}" onerror="this.outerHTML='<span class=&quot;cemoji&quot;>${escJ(item.emoji)}</span>'"></div>`
+    : `<span class="cemoji">${escH(item.emoji)}</span>`;
+  return `<div class="chip" data-id="${escH(item.id)}">${inner}<div class="clabel">${escH(item.en)}</div></div>`;
 }
 
 // ============================================================
@@ -405,6 +419,8 @@ $("diary-lines").addEventListener("click", e => {
   speak(diaryLines()[+el.dataset.i]);
 });
 $("btn-speak-all").addEventListener("click", () => speakQueue(diaryLines()));
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-diary", { model: () => diaryLines() });
 
 // ============================================================
 // 自分で言ってみよう(材料の提示のみ。英文はまだ見せない)
@@ -524,7 +540,9 @@ buildChips();
 // 相手にしか こたえられない質問を するので、本当の 情報差が うまれる。
 // アプリは こたえを 持っていない。
 // ============================================================
-let iv = { place:null, act:null, food:null, feel:null, hs:"He" };
+let iv = { place:null, act:null, food:null, feel:null };
+/* 名前 + He / She の らん(AppUI.interview) */
+const who = AppUI.interview("#iv-name", { placeholder:"Kenta", onChange: () => ivUpdate() });
 function buildInterview(){
   const box = $("iv-qs");
   box.innerHTML = "";
@@ -536,11 +554,8 @@ function buildInterview(){
     head.className = "qhead";
     const tx = document.createElement("span");
     tx.className = "qtxt"; tx.textContent = t.q;
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "しつもんを きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); speak(t.q); });
-    head.appendChild(tx); head.appendChild(btn);
+    head.appendChild(tx);
+    head.appendChild(AppUI.sayButton(t.q, { className:"say", aria:"しつもんを きく 🔊" }));
     const chips = document.createElement("div");
     chips.className = "chips";
     chips.innerHTML = cat.list.map(chipHTML).join("");
@@ -555,58 +570,35 @@ function buildInterview(){
     box.appendChild(row);
   });
 }
-function ivName(){
-  const n = $("iv-who").value.replace(/[^a-zA-Z]/g, "");
-  return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : "";
-}
 function ivUpdate(){
-  $("btn-iv-make").disabled = !(ivName() && iv.place && iv.act && iv.food && iv.feel);
+  $("btn-iv-make").disabled = !(who.name() && iv.place && iv.act && iv.food && iv.feel);
 }
 function ivLines(){
   return [
-    `This is ${ivName()}.`,
-    `${iv.hs} went to ${iv.place.en}.`,
-    `${iv.hs} enjoyed ${iv.act.en}.`,
-    `${iv.hs} ate ${iv.food.en}.`,
+    `This is ${who.name()}.`,
+    `${who.hs()} went to ${iv.place.en}.`,
+    `${who.hs()} enjoyed ${iv.act.en}.`,
+    `${who.hs()} ate ${iv.food.en}.`,
     `It was ${iv.feel.en}.`
   ];
 }
-$("iv-who").addEventListener("input", ivUpdate);
-document.querySelectorAll(".iv-name .hs").forEach(b => b.addEventListener("click", () => {
-  sfx("tap");
-  iv.hs = b.dataset.h;
-  document.querySelectorAll(".iv-name .hs").forEach(x => x.classList.toggle("on", x === b));
-}));
 $("btn-iv-make").addEventListener("click", () => {
   sfx("pop");
-  $("iv-head").textContent = ivName().toUpperCase() + "'S SUMMER";
-  const box = $("iv-lines");
-  box.innerHTML = "";
-  ivLines().forEach(t => {
-    const line = document.createElement("div");
-    line.className = "iv-line";
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "この文を きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); speak(t); });
-    const tx = document.createElement("span");
-    tx.className = "txt"; tx.textContent = t;
-    line.appendChild(btn); line.appendChild(tx);
-    box.appendChild(line);
-  });
+  $("iv-head").textContent = who.name().toUpperCase() + "'S SUMMER";
+  AppUI.sayLines("#iv-lines", ivLines(), { lineClass:"iv-line", btnClass:"say", textClass:"txt" });
   $("iv-result").classList.remove("hidden");
 });
 $("btn-iv-say").addEventListener("click", () => { sfx("tap"); speakQueue(ivLines()); });
 $("btn-iv-pin").addEventListener("click", () => {
   sfx("pop");
-  pendingPin = { emoji: iv.place.emoji, line: `${ivName()} went to ${iv.place.en}.` };
-  $("map-sub").textContent = ivName() + " の 思い出です。地図の 行ったあたりを タップして ピンを 立てよう";
+  pendingPin = { emoji: iv.place.emoji, line: `${who.name()} went to ${iv.place.en}.` };
+  $("map-sub").textContent = who.name() + " の 思い出です。地図の 行ったあたりを タップして ピンを 立てよう";
   drawMap(); drawPinList(); show("scr-map");
 });
 $("btn-iv-clear").addEventListener("click", () => {
   sfx("tap");
-  iv = { place:null, act:null, food:null, feel:null, hs:iv.hs };
-  $("iv-who").value = "";
+  iv = { place:null, act:null, food:null, feel:null };
+  who.reset();   // 名前だけ 空に(He / She は のこす)
   $("iv-qs").querySelectorAll(".chip").forEach(x => x.classList.remove("on"));
   $("iv-result").classList.add("hidden");
   ivUpdate();
@@ -642,36 +634,19 @@ document.getElementById("btn-again-try").addEventListener("click", () => {
 });
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3><p>夏の思い出を 過去形の日記にして、地図に ピンを立てる アプリです。友だちに インタビューして、<b>相手の思い出</b>を 地図に のせることも できます。</p><h4>🏖️ じぶんの 夏の思い出</h4><ol><li>行ったところ・したこと・食べたもの・きもちを 絵カードで えらぶ</li><li>まず <b>じぶんの口で</b> 話してみる</li><li>お手本の日記と くらべ、地図に ピンを立てる</li></ol><h4>🎤 ペアで インタビュー</h4><ol><li>相手の名前と He / She を えらぶ</li><li>4つの しつもんを 英語で たずね、こたえを 絵カードで 記録する</li><li>できた日記(She went to the sea. など)を 🔊 で たしかめ、地図に のせる</li></ol><div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。ピンは この端末の中だけに たまります。インタビューで ためると、地図が <b>クラス全員の 思い出マップ</b>に なります。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>夏の思い出を 過去形の日記にして、地図に ピンを立てる アプリです。友だちに インタビューして、<b>相手の思い出</b>を 地図に のせることも できます。</p>' +
+  '<h4>🏖️ じぶんの 夏の思い出</h4><ol><li>行ったところ・したこと・食べたもの・きもちを 絵カードで えらぶ</li><li>まず <b>じぶんの口で</b> 話してみる</li><li>お手本の日記と くらべ、地図に ピンを立てる</li><li>🎙 ろくおん で じぶんの声と お手本を 聞きくらべる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ol>' +
+  '<h4>🎤 ペアで インタビュー</h4><ol><li>相手の名前と He / She を えらぶ</li><li>4つの しつもんを 英語で たずね、こたえを 絵カードで 記録する</li><li>できた日記(She went to the sea. など)を 🔊 で たしかめ、地図に のせる</li></ol>' +
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。ピンは この端末の中だけに たまります。インタビューで ためると、地図が <b>クラス全員の 思い出マップ</b>に なります。<br>ヘッダの「⚙️ 先生用」で 行ったところ・したこと・食べたもの・きもちの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
+
 </body>
 </html>

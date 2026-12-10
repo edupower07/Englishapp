@@ -368,8 +368,10 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
             <p class="y-note">🔊を おすと 言いかたが 聞けるよ。まずは じぶんで 言ってみよう。</p>
           </div>
           <div class="app-btn-row">
-            <button type="button" class="app-big-btn blue" id="btn-say-done">🔊 This is my yogurt salad.</button>
+            <button type="button" class="app-big-btn blue" id="btn-say-done" data-say>🔊 This is my yogurt salad.</button>
           </div>
+          <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+          <div id="rec-done"></div>
           <div class="app-btn-row">
             <button type="button" class="app-big-btn sm outline" id="btn-reedit">✏️ つづきを つくる</button>
             <button type="button" class="app-big-btn sm green" id="btn-again">🆕 あたらしく つくる</button>
@@ -418,25 +420,51 @@ function cardImg(f,e){ return (window.AppUI && AppUI.cardImg) ? AppUI.cardImg(f,
 function cardArt(f,e){ return (window.AppUI && AppUI.cardArt) ? AppUI.cardArt(f,e) : document.createElement('span'); }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると くだものを 変更できます)
-      img は Picture Dictionary の絵カードのファイル名
+   1. データ(先生向け: くだものは ヘッダの「⚙️ 先生用」から かえて、URL と QR で くばれます)
+      en(word) は くだものの ことば、img は Picture Dictionary の絵カードのファイル名
    ============================================================ */
-var FRUITS = [
-  { id:'apple',      word:'apple',         plural:'apples',         img:'apple.jpg',         emoji:'🍎' },
-  { id:'orange',     word:'orange',        plural:'oranges',        img:'orange_fruit.jpg',  emoji:'🍊' },
-  { id:'grapes',     word:'grapes',        plural:'grapes',         img:'grapes.jpg',        emoji:'🍇' },
-  { id:'banana',     word:'banana',        plural:'bananas',        img:'banana.jpg',        emoji:'🍌' },
-  { id:'watermelon', word:'watermelon',    plural:'watermelons',    img:'watermelon.jpg',    emoji:'🍉' },
-  { id:'peach',      word:'peach',         plural:'peaches',        img:'peach.jpg',         emoji:'🍑' },
-  { id:'strawberry', word:'strawberry',    plural:'strawberries',   img:'strawberry.jpg',    emoji:'🍓' },
-  { id:'cherry',     word:'cherry',        plural:'cherries',       img:'cherry.jpg',        emoji:'🍒' },
-  { id:'pineapple',  word:'pineapple',     plural:'pineapples',     img:'pineapple.jpg',     emoji:'🍍' },
-  { id:'kiwi',       word:'kiwi fruit',    plural:'kiwi fruits',    img:'kiwi fruit.jpg',    emoji:'🥝' },
-  { id:'melon',      word:'melon',         plural:'melons',         img:'melon.jpg',         emoji:'🍈' },
-  { id:'pear',       word:'Japanese pear', plural:'Japanese pears', img:'Japanese pear.jpg', emoji:'🍐' }
-];
-var FBY = {};
-FRUITS.forEach(function(f){ FBY[f.id] = f; });
+/* 先生が 足した くだもの: ふくすう形は 英語の きまりで つくる */
+function pluralOf(w){
+  w = String(w);
+  if(/[^aeiou]y$/.test(w)) return w.slice(0, -1) + 'ies';
+  if(/(s|sh|ch|x|o)$/.test(w)) return w + 'es';
+  return w + 's';
+}
+var CFG = AppUI.config({
+  id: 'g4_u7b_yogurtsalad',
+  title: 'ヨーグルトサラダ',
+  lists: {
+    fruits: {
+      label: 'くだもの', min: 2, max: 16,
+      fields: { plural: 'ふくすう形(apples)' },
+      derive: function(it){ return { id: it.en, plural: pluralOf(it.en) }; },
+      items: [
+  { id:'apple',      en:'apple',         plural:'apples',         img:'apple.jpg',         emoji:'🍎' },
+  { id:'orange',     en:'orange',        plural:'oranges',        img:'orange_fruit.jpg',  emoji:'🍊' },
+  { id:'grapes',     en:'grapes',        plural:'grapes',         img:'grapes.jpg',        emoji:'🍇' },
+  { id:'banana',     en:'banana',        plural:'bananas',        img:'banana.jpg',        emoji:'🍌' },
+  { id:'watermelon', en:'watermelon',    plural:'watermelons',    img:'watermelon.jpg',    emoji:'🍉' },
+  { id:'peach',      en:'peach',         plural:'peaches',        img:'peach.jpg',         emoji:'🍑' },
+  { id:'strawberry', en:'strawberry',    plural:'strawberries',   img:'strawberry.jpg',    emoji:'🍓' },
+  { id:'cherry',     en:'cherry',        plural:'cherries',       img:'cherry.jpg',        emoji:'🍒' },
+  { id:'pineapple',  en:'pineapple',     plural:'pineapples',     img:'pineapple.jpg',     emoji:'🍍' },
+  { id:'kiwi',       en:'kiwi fruit',    plural:'kiwi fruits',    img:'kiwi fruit.jpg',    emoji:'🥝' },
+  { id:'melon',      en:'melon',         plural:'melons',         img:'melon.jpg',         emoji:'🍈' },
+  { id:'pear',       en:'Japanese pear', plural:'Japanese pears', img:'Japanese pear.jpg', emoji:'🍐' }
+      ]
+    }
+  }
+});
+/* word(文で つかう)は en と 同じ */
+function fixFruit(f){ f.word = f.en; if(!f.id) f.id = f.en; if(!f.plural) f.plural = pluralOf(f.en); return f; }
+var FRUITS = CFG.list('fruits').map(fixFruit);
+/* きろく(まえに つくった サラダ)が 先生の リストに ない くだものを ふくんでいても 絵と 文が 出るように、
+   さいしょの くだものも 引けるように しておく(ALL_FRUITS は ならび順に つかう) */
+var FBY = {}, ALL_FRUITS = [];
+CFG.defaults('fruits').map(fixFruit).concat(FRUITS).forEach(function(f){
+  if(!FBY[f.id]) ALL_FRUITS.push(f);
+  FBY[f.id] = f;
+});
 
 var NUM = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen'];
 var MAX_ITEMS = 14;
@@ -478,7 +506,8 @@ Stage.prototype.buildPalette = function(){
 
     var sayBtn = document.createElement('button');
     sayBtn.type = 'button'; sayBtn.className = 'y-say'; sayBtn.textContent = '🔊';
-    sayBtn.setAttribute('aria-label', f.word + ' を 聞く');
+    sayBtn.setAttribute('aria-label', f.word + ' を 聞く 🔊');
+    sayBtn.setAttribute('data-say', '');   /* 押すと 鳴る 操作子の 印(読むのは パレットの click 処理) */
     card.appendChild(sayBtn);
 
     var box = document.createElement('div');
@@ -753,7 +782,7 @@ function saladText(ids){
   var m = {};
   ids.forEach(function(id){ m[id] = (m[id]||0) + 1; });
   var parts = [];
-  FRUITS.forEach(function(f){ if(m[f.id]) parts.push(phrase(f, m[f.id])); });
+  ALL_FRUITS.forEach(function(f){ if(m[f.id]) parts.push(phrase(FBY[f.id], m[f.id])); });
   return parts.join(', ');
 }
 
@@ -783,11 +812,7 @@ function showDone(){
     tx.className = 'y-ing-txt';
     tx.textContent = phrase(c.f, c.n);
     row.appendChild(tx);
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'y-say'; b.textContent = '🔊';
-    b.setAttribute('aria-label', phrase(c.f, c.n) + ' を 聞く');
-    b.addEventListener('click', function(){ sfx('tap'); say(phrase(c.f, c.n)); });
-    row.appendChild(b);
+    row.appendChild(AppUI.sayButton(phrase(c.f, c.n), { className:'y-say', aria: phrase(c.f, c.n) + ' を 聞く 🔊' }));
     wrap.appendChild(row);
   });
 
@@ -809,6 +834,10 @@ $('btn-done').addEventListener('click', function(){
   celebrate({ title:'サラダ かんせい!', sub:'なにが 入っているか つたえてみよう', icon:'🍨' });
 });
 $('btn-say-done').addEventListener('click', function(){ sfx('tap'); say('This is my yogurt salad.'); });
+/* じぶんの声を ろくおん → さいせい → お手本(この画面の 🔊 と 同じ ことば)と 聞きくらべ */
+AppUI.recorder('#rec-done', { model: function(){
+  return ['This is my yogurt salad.'].concat(makeStage.counts().map(function(c){ return phrase(c.f, c.n); }));
+} });
 $('btn-reedit').addEventListener('click', function(){ sfx('tap'); go('make'); });
 $('btn-again').addEventListener('click', function(){ sfx('tap'); makeStage.clear(); savedThis = false; go('make'); });
 $('btn-to-saved').addEventListener('click', function(){ sfx('tap'); go('saved'); });
@@ -869,13 +898,12 @@ var score = 0;
 
 function drawOrder(){
   var pool = shuffle(FRUITS);
-  var kinds = 2 + Math.floor(Math.random()*2);   /* 2〜3しゅるい */
+  var kinds = Math.min(pool.length, 2 + Math.floor(Math.random()*2));   /* 2〜3しゅるい */
   order = [];
   for(var i=0;i<kinds;i++){
     order.push({ id:pool[i].id, n:1 + Math.floor(Math.random()*3) });   /* 1〜3こ */
   }
-  orderShown = true;
-  renderOrder();
+  orderPeek.open();
 }
 function renderOrder(){
   var grid = $('order-grid');
@@ -885,11 +913,9 @@ function renderOrder(){
     h.className = 'y-hidebox';
     h.innerHTML = '<span class="y-hideico">🙈</span><span>ちゅうもんカードは かくれています<br>おきゃくさんは 口で つたえよう</span>';
     grid.appendChild(h);
-    $('btn-eye').textContent = '👀 見る';
     $('order-eye').textContent = 'かくれています';
     return;
   }
-  $('btn-eye').textContent = '🙈 かくす';
   $('order-eye').textContent = 'おきゃくさんだけ 見よう';
   order.forEach(function(o){
     var f = FBY[o.id];
@@ -913,8 +939,10 @@ function resetJudge(){
   $('btn-ng').disabled = false;
   $('shop-bowl').classList.remove('ok','ng');
 }
-$('btn-eye').addEventListener('click', function(){
-  orderShown = !orderShown; sfx('tap'); renderOrder();
+/* 🙈 かくす / 👀 見る の 切りかえ(時間では とじない。AppUI.peek の ms:0) */
+var orderPeek = AppUI.peek({
+  button: '#btn-eye', ms: 0, idleLabel: '👀 見る', openLabel: '🙈 かくす', initial: 'none',
+  render: function(open){ orderShown = open; renderOrder(); }
 });
 $('btn-neworder').addEventListener('click', function(){
   sfx('tap'); shopStage.clear(); resetJudge(); drawOrder();
@@ -943,7 +971,7 @@ $('btn-ok').addEventListener('click', function(){
   $('shop-score').textContent = String(score);
   $('shop-bowl').classList.remove('ng');
   $('shop-bowl').classList.add('ok');
-  orderShown = true; renderOrder();
+  orderPeek.open();
   sfx('correct');
   celebrate({ title:'ちゅうもん どおり!', sub:'"Thank you." と つたえて こうたいしよう', icon:'🎉' });
   $('next-row').classList.remove('app-hidden');
@@ -964,7 +992,9 @@ $('btn-ng').addEventListener('click', function(){
 $('btn-next').addEventListener('click', function(){
   sfx('tap'); shopStage.clear(); resetJudge(); drawOrder();
 });
-document.querySelectorAll('[data-say]').forEach(function(b){
+/* てんいんさんの きまり文句(data-say に 読む 文が 入っている)。
+   キットの 🔊 / 印だけの data-say="" は それぞれの 処理で 読むので ここでは あつかわない */
+document.querySelectorAll('.y-line[data-say]').forEach(function(b){
   b.addEventListener('click', function(){ sfx('tap'); say(b.getAttribute('data-say')); });
 });
 
@@ -980,6 +1010,7 @@ var HELP =
   '<li>うつわの くだものを タップすると もどせる。「↩️ ひとつ もどす」でも OK</li>' +
   '<li>おなじ くだものを 2回 タップすると 2こに なるよ(two apples)</li>' +
   '<li>「できた!」を おすと しょうかい画面。ほぞんされて 「きろく」で 見かえせるよ</li>' +
+  '<li>しょうかい画面の 🎙 ろくおん で じぶんの声を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
   '</ul>' +
   '<h4 style="margin:14px 0 4px;font-weight:800">🏪 お店やさん(2人ぐみ)</h4>' +
   '<ul>' +
@@ -993,12 +1024,10 @@ var HELP =
   '💡 <b>先生へ:</b> ちゅうもんの 文は アプリが 読み上げません(言うのは 子どもです)。' +
   '🔊は たんご・ていねいな 言い方の モデルとしてだけ つかってください。' +
   'あっているか どうかは アプリではなく <b>おきゃくさん役の 子ども</b> が はんだんします。' +
-  'つたわらなかったときこそ、言いなおしたり ゆびさしたり する 学びの チャンスです。</div>';
+  'つたわらなかったときこそ、言いなおしたり ゆびさしたり する 学びの チャンスです。' +
+  '<br>ヘッダの「⚙️ 先生用」で くだものの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    8. 画面きりかえ
@@ -1030,6 +1059,7 @@ $('btn-home').addEventListener('click', function(){ sfx('tap'); go('mode'); });
    9. 初期化
    ============================================================ */
 go('mode');
+AppUI.boardMode();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__yogurtState = function(){

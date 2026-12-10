@@ -46,7 +46,7 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
 .whelp{
   position:absolute;top:6px;right:6px;border:3px solid var(--blue);background:#fff;color:var(--blue);
   border-radius:50%;width:44px;height:44px;font-size:1.05rem;cursor:pointer;line-height:1;
-  box-shadow:0 2px 6px rgba(0,0,0,.12);
+  box-shadow:0 2px 6px rgba(0,0,0,.12);z-index:2;   /* 絵カードの 下に もぐって おせなく ならないように */
 }
 .whelp:hover{background:var(--blue);color:#fff}
 
@@ -204,6 +204,8 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
         <div class="bill-msg" id="bill-msg"></div>
       </div>
     </div>
+    <!-- じぶんの声で 注文を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-order"></div>
     <div class="app-btn-row">
       <button type="button" class="app-big-btn blue" id="btn-speak-order">🔊 お手本の 注文を きく</button>
       <button type="button" class="app-big-btn gray" id="btn-again">もういちど 注文する</button>
@@ -219,12 +221,17 @@ main{max-width:1000px;margin:0 auto;padding:16px 16px 80px}
 <script src="../shared/app-ui.js"></script>
 <script>
 /* ============================================================
-   データ(先生向け:ここを書きかえると内容を変えられます)
+   データ(先生向け:メニューは ヘッダの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   よさんの 金額は ここを 書きかえてください)
    ============================================================ */
 const BUDGET = 500;   /* よさんチャレンジの金額(円) */
 
-const MENU = [
-  { cat:"food", catEn:"Food", items:[
+const MENU_PRICE = { fields: { price: "ねだん(円)" }, derive: () => ({ price: "100" }) };
+const CFG = AppUI.config({
+  id: "g5_u6_restaurant",
+  title: "レストランで注文",
+  lists: {
+    food: Object.assign({ label: "Food(たべもの)", min: 2, max: 12, items: [
     { en:"a hamburger",    price:300, img:"hamburger.jpg",      emoji:"🍔" },
     { en:"pizza",          price:400, img:"pizza.jpg",          emoji:"🍕" },
     { en:"spaghetti",      price:350, img:"spaghetti.jpg",      emoji:"🍝" },
@@ -233,21 +240,29 @@ const MENU = [
     { en:"a salad",        price:200, img:"salad.jpg",          emoji:"🥗" },
     { en:"steak",          price:500, img:"steak.jpg",          emoji:"🥩" },
     { en:"soup",           price:150, img:"soup.jpg",           emoji:"🍲" },
-  ]},
-  { cat:"drink", catEn:"Drink", items:[
+    ]}, MENU_PRICE),
+    drink: Object.assign({ label: "Drink(のみもの)", min: 2, max: 12, items: [
     { en:"orange juice",   price:150, img:"orange juice.jpg",   emoji:"🧃" },
     { en:"tea",            price:120, img:"tea.jpg",            emoji:"🫖" },
     { en:"milk",           price:100, img:"milk.jpg",           emoji:"🥛" },
     { en:"soda",           price:130, img:"soda.jpg",           emoji:"🥤" },
     { en:"water",          price:0,   img:"water.jpg",          emoji:"💧" },
-  ]},
-  { cat:"dessert", catEn:"Dessert", items:[
+    ]}, MENU_PRICE),
+    dessert: Object.assign({ label: "Dessert(デザート)", min: 2, max: 12, items: [
     { en:"ice cream",      price:180, img:"ice cream.jpg",      emoji:"🍦" },
     { en:"cake",           price:250, img:"cake.jpg",           emoji:"🍰" },
     { en:"pudding",        price:150, img:"pudding.jpg",        emoji:"🍮" },
     { en:"a donut",        price:120, img:"donut.jpg",          emoji:"🍩" },
     { en:"yogurt",         price:100, img:"yogurt.jpg",         emoji:"🥣" },
-  ]},
+    ]}, MENU_PRICE)
+  }
+});
+/* ねだんは 先生用せっていでは 文字で くるので 0 以上の 整数に そろえる */
+const menuItems = k => CFG.list(k).map(it => Object.assign(it, { price: Math.max(0, parseInt(it.price, 10) || 0) }));
+const MENU = [
+  { cat:"food",    catEn:"Food",    items: menuItems("food") },
+  { cat:"drink",   catEn:"Drink",   items: menuItems("drink") },
+  { cat:"dessert", catEn:"Dessert", items: menuItems("dessert") },
 ];
 
 /* ============================================================
@@ -308,14 +323,9 @@ function buildMenu(){
       card.className = "menu-item";
       card.dataset.cat = c.cat; card.dataset.i = i;
 
-      const help = document.createElement("button");
-      help.type = "button"; help.className = "whelp";
-      help.textContent = "🔊";
-      help.setAttribute("aria-label", it.en + " を聞く");
-      help.addEventListener("click", ev => {
-        ev.stopPropagation();
-        sfx("tap"); say(it.en);          /* ことばだけ。文は言わない */
-      });
+      /* ことばだけ。文は言わない */
+      const help = AppUI.sayButton(it.en, { className:"whelp", aria:it.en + " を聞く" });
+      help.addEventListener("click", ev => ev.stopPropagation());
       card.appendChild(help);
 
       card.appendChild(art(it.img, it.emoji));
@@ -405,13 +415,10 @@ function buildBill(){
     row.className = "bill-line";
     const nm = document.createElement("span");
     nm.className = "nm";
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "say"; b.textContent = "🔊";
-    b.setAttribute("aria-label", it.en + " を聞く");
-    b.addEventListener("click", () => { sfx("tap"); say(it.en); });
     const t = document.createElement("span");
     t.textContent = it.en;
-    nm.appendChild(b); nm.appendChild(t);
+    nm.appendChild(AppUI.sayButton(it.en, { className:"say", aria:it.en + " を聞く" }));
+    nm.appendChild(t);
     const price = document.createElement("span");
     price.textContent = isPair ? "?" : it.price + " yen";
     price.dataset.price = it.price;
@@ -469,6 +476,8 @@ $("btn-speak-order").addEventListener("click", () => {
   sfx("tap"); say(s);
 });
 $("btn-again").addEventListener("click", () => { sfx("tap"); startMode(mode); });
+/* じぶんの声で 注文を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-order", { model: () => orderSentence() });
 
 /* ============================================================
    モード
@@ -508,16 +517,17 @@ const HELP = `
 </ul>
 <h4 style="margin:14px 0 4px;font-weight:800">💰 よさん チャレンジ</h4>
 <ul><li>${BUDGET} 円以内に おさまるように えらぼう</li></ul>
+<h4 style="margin:14px 0 4px;font-weight:800">🎙 ろくおん</h4>
+<ul><li>お会計の 画面の 🎙 ろくおん で じぶんの 注文を とって、お手本(🔊)と 聞きくらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ul>
 <div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">
   💡 <b>先生へ:</b> 注文の文は アプリが 読み上げません(言うのは 子どもです)。
   🔊 は 言い方の モデルとしてだけ つかってください。
   お店やさんごっこは、店員役に 合計が 見えない <b>情報差</b> があるので、
-  <b>How much is it?</b> と たずねる 必然性が 生まれます。
+  <b>How much is it?</b> と たずねる 必然性が 生まれます。<br>
+  ヘッダの「⚙️ 先生用」で メニュー(ことば・ねだん)を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
 </div>`;
-$("btn-help").addEventListener("click", () => {
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
+AppUI.boardMode();
 
 buildMenu();
 renderOrderBar();

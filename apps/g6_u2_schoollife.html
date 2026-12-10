@@ -222,6 +222,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
       </div>
     </div>
     <div class="same-note" id="same-note"></div>
+    <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+    <div id="rec-mine"></div>
     <div class="actions">
       <button class="big-btn" id="btn-speak-mine">🔊 自分の紹介文を読み上げ</button>
       <button class="big-btn" id="btn-again-try" style="background:var(--green)">🔁 もういちど言ってみよう</button>
@@ -236,11 +238,7 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
       相手に 英語で きいて、こたえを 絵で 記録しよう。<br>
       きき方が わからなければ 🔊。<b>こたえは 相手の口から</b> 聞き出してね。
     </p>
-    <div class="iv-name">
-      <input type="text" id="iv-who" placeholder="Kenta" maxlength="12" autocomplete="off" aria-label="相手の名前をローマ字で入力">
-      <button type="button" class="hs on" data-h="He">He</button>
-      <button type="button" class="hs" data-h="She">She</button>
-    </div>
+    <div id="iv-name"></div>
     <div class="form-box" id="iv-qs"></div>
     <div class="actions">
       <button class="big-btn" id="btn-iv-make" disabled>しょうかい文を つくる ▶</button>
@@ -264,22 +262,35 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
 <script src="../shared/app-ui.js"></script>
 <script>
 // ============================================================
-// データ(教師向け:ここを書きかえると内容を変更できます)
-// OVERSEAS は教科書の登場人物などに合わせて自由に編集してください
+// データ(教師向け:ことばの リストは ヘッダの「⚙️ 先生用」から かえて、
+// URL と QR で くばれます。OVERSEAS は ここを 書きかえてください)
 // ============================================================
-const TRANSPORTS = [
+const CFG = AppUI.config({
+  id: "g6_u2_schoollife",
+  title: "スクールライフ比較",
+  lists: {
+    transport: { label: "学校への 行き方", min: 2, max: 10, items: [
   { en:"by bus",   img:null, emoji:"🚌" },
   { en:"by train", img:null, emoji:"🚃" },
   { en:"by bike",  img:null, emoji:"🚲" },
   { en:"on foot",  img:null, emoji:"🚶" },
   { en:"by car",   img:null, emoji:"🚗" }
-];
-const FREQS = [
+    ]},
+    freq: { label: "ひんど", min: 2, max: 6, items: [
   { en:"always",    img:"always.jpg",    emoji:"🌟" },
   { en:"usually",   img:"usually.jpg",   emoji:"🙂" },
   { en:"sometimes", img:"sometimes.jpg", emoji:"🌤️" }
-];
-const ACTIVITIES = [
+    ]},
+    activity: {
+      label: "放課後の 活動", min: 2, max: 16,
+      fields: { third: "3人称の形(plays soccer)" },
+      /* 先生が 足した 活動で 3人称が 空のときの おぎない(さいしょの 語を 3人称に。study→studies, go→goes) */
+      derive: it => {
+        const w = String(it.en).split(" "), v = w[0];
+        w[0] = /[^aeiou]y$/.test(v) ? v.slice(0, -1) + "ies" : /(s|sh|ch|x|o)$/.test(v) ? v + "es" : v + "s";
+        return { third: w.join(" ") };
+      },
+      items: [
   { en:"play soccer",           img:"soccer.jpg",              emoji:"⚽", third:"plays soccer" },
   { en:"practice the piano",    img:"play the piano.jpg",      emoji:"🎹", third:"practices the piano" },
   { en:"study at home",         img:"study.jpg",               emoji:"✏️", third:"studies at home" },
@@ -287,8 +298,8 @@ const ACTIVITIES = [
   { en:"read books",            img:"read.jpg",                emoji:"📚", third:"reads books" },
   { en:"go to swimming school", img:"swimming.jpg",            emoji:"🏊", third:"goes to swimming school" },
   { en:"walk my dog",           img:"walk the dog.jpg",        emoji:"🐶", third:"walks the dog" }
-];
-const DAYS = [
+    ]},
+    day: { label: "曜日", min: 2, max: 7, items: [
   { en:"Mondays",    img:"Monday.jpg",    emoji:"1️⃣" },
   { en:"Tuesdays",   img:"Tuesday.jpg",   emoji:"2️⃣" },
   { en:"Wednesdays", img:"Wednesday.jpg", emoji:"3️⃣" },
@@ -296,7 +307,13 @@ const DAYS = [
   { en:"Fridays",    img:"Friday.jpg",    emoji:"5️⃣" },
   { en:"Saturdays",  img:"Saturday.jpg",  emoji:"6️⃣" },
   { en:"Sundays",    img:"Sunday.jpg",    emoji:"7️⃣" }
-];
+    ]}
+  }
+});
+const TRANSPORTS = CFG.list("transport");
+const FREQS = CFG.list("freq");
+const ACTIVITIES = CFG.list("activity");
+const DAYS = CFG.list("day");
 const OVERSEAS = [
   { name:"Lucas", country:"ブラジル", flag:"🇧🇷",
     lines:["I go to school by bus.","I usually play soccer after school.","I sometimes eat feijoada for dinner.","School starts at 7:00 in Brazil."] },
@@ -430,6 +447,8 @@ document.addEventListener("click", e => {
   const line = e.target.closest(".lc-line"); if(line) speak(line.dataset.t);
 });
 $("btn-speak-mine").addEventListener("click", () => speakQueue(myLines()));
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-mine", { model: () => myLines() });
 $("btn-back").addEventListener("click", () => show("scr-try"));
 $("btn-restart").addEventListener("click", () => {
   sel = { transport:null, freq:null, activity:null, day:null };
@@ -454,7 +473,9 @@ const IV_QS = [
   { q:"How often do you do it?",      list:FREQS,      key:"freq",      cls:"freq" },
   { q:"When do you do it?",           list:DAYS,       key:"day",       cls:"" }
 ];
-let iv = { transport:null, activity:null, freq:null, day:null, hs:"He" };
+let iv = { transport:null, activity:null, freq:null, day:null };
+/* 名前 + He / She の らん(AppUI.interview) */
+const who = AppUI.interview("#iv-name", { placeholder:"Kenta", onChange: () => ivUpdate() });
 function buildInterview(){
   const box = $("iv-qs");
   box.innerHTML = "";
@@ -465,11 +486,8 @@ function buildInterview(){
     head.className = "qhead";
     const tx = document.createElement("span");
     tx.className = "qtxt"; tx.textContent = item.q;
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "しつもんを きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); speak(item.q); });
-    head.appendChild(tx); head.appendChild(btn);
+    head.appendChild(tx);
+    head.appendChild(AppUI.sayButton(item.q, { className:"say", aria:"しつもんを きく 🔊" }));
     const chips = document.createElement("div");
     chips.className = "chips";
     buildArtChips(chips, item.list, item.cls, picked => { iv[item.key] = picked; ivUpdate(); });
@@ -477,50 +495,27 @@ function buildInterview(){
     box.appendChild(row);
   });
 }
-function ivName(){
-  const n = $("iv-who").value.replace(/[^a-zA-Z]/g, "");
-  return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : "";
-}
 function ivUpdate(){
-  $("btn-iv-make").disabled = !(ivName() && iv.transport && iv.activity && iv.freq && iv.day);
+  $("btn-iv-make").disabled = !(who.name() && iv.transport && iv.activity && iv.freq && iv.day);
 }
-$("iv-who").addEventListener("input", ivUpdate);
-document.querySelectorAll(".iv-name .hs").forEach(b => b.addEventListener("click", () => {
-  sfx("tap");
-  iv.hs = b.dataset.h;
-  document.querySelectorAll(".iv-name .hs").forEach(x => x.classList.toggle("on", x === b));
-}));
 function ivLines(){
   return [
-    `This is ${ivName()}.`,
-    `${iv.hs} usually goes to school ${iv.transport.en}.`,
-    `${iv.hs} ${iv.freq.en} ${iv.activity.third} on ${iv.day.en}.`
+    `This is ${who.name()}.`,
+    `${who.hs()} usually goes to school ${iv.transport.en}.`,
+    `${who.hs()} ${iv.freq.en} ${iv.activity.third} on ${iv.day.en}.`
   ];
 }
 $("btn-iv-make").addEventListener("click", () => {
   sfx("pop");
-  $("iv-head").textContent = ivName().toUpperCase();
-  const box = $("iv-lines");
-  box.innerHTML = "";
-  ivLines().forEach(t => {
-    const line = document.createElement("div");
-    line.className = "iv-line";
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "この文を きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); speak(t); });
-    const tx = document.createElement("span");
-    tx.className = "txt"; tx.textContent = t;
-    line.appendChild(btn); line.appendChild(tx);
-    box.appendChild(line);
-  });
+  $("iv-head").textContent = who.name().toUpperCase();
+  AppUI.sayLines("#iv-lines", ivLines(), { lineClass:"iv-line", btnClass:"say", textClass:"txt" });
   $("iv-result").classList.remove("hidden");
 });
 $("btn-iv-say").addEventListener("click", () => { sfx("tap"); speakQueue(ivLines()); });
 $("btn-iv-clear").addEventListener("click", () => {
   sfx("tap");
-  iv = { transport:null, activity:null, freq:null, day:null, hs:iv.hs };
-  $("iv-who").value = "";
+  iv = { transport:null, activity:null, freq:null, day:null };
+  who.reset();   // 名前だけ 空に(He / She は のこす)
   $("iv-qs").querySelectorAll(".chip").forEach(x => x.classList.remove("on"));
   $("iv-result").classList.add("hidden");
   ivUpdate();
@@ -549,36 +544,18 @@ document.getElementById("btn-again-try").addEventListener("click", () => {
 });
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3><p>じぶんの学校生活を英語で紹介し、海外の子どもたちの生活とくらべたり、友だちに インタビューして しょうかい文を つくったり する アプリです。</p><h4>🚌 じぶんの 学校生活</h4><ol><li>通学・放課後のことを 絵カードで えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> 紹介してみる</li><li>海外の子と くらべて、おなじところ・ちがうところを 見つける</li></ol><h4>🎤 ペアで インタビュー</h4><ol><li>相手の名前と He / She を えらぶ</li><li>4つの しつもんを 英語で たずね、こたえを 絵カードで 記録する</li><li>できた しょうかい文(He usually goes to school by bus. など)を 🔊 でたしかめる</li></ol><div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。アプリは こたえを 持っていないので、<b>相手にたずねないと 埋まりません</b>。「ちがい」だけでなく「意外と同じ」に気づかせると、異文化理解が深まります。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>じぶんの学校生活を英語で紹介し、海外の子どもたちの生活とくらべたり、友だちに インタビューして しょうかい文を つくったり する アプリです。</p>' +
+  '<h4>🚌 じぶんの 学校生活</h4><ol><li>通学・放課後のことを 絵カードで えらぶ(えらんでも 読み上げません)</li><li>まず <b>じぶんの口で</b> 紹介してみる</li><li>海外の子と くらべて、おなじところ・ちがうところを 見つける</li><li>🎙 ろくおん で じぶんの声と お手本を 聞きくらべる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ol>' +
+  '<h4>🎤 ペアで インタビュー</h4><ol><li>相手の名前と He / She を えらぶ</li><li>4つの しつもんを 英語で たずね、こたえを 絵カードで 記録する</li><li>できた しょうかい文(He usually goes to school by bus. など)を 🔊 でたしかめる</li></ol>' +
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。アプリは こたえを 持っていないので、<b>相手にたずねないと 埋まりません</b>。「ちがい」だけでなく「意外と同じ」に気づかせると、異文化理解が深まります。<br>ヘッダの「⚙️ 先生用」で 通学・ひんど・活動・曜日の ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
 </body>
 </html>

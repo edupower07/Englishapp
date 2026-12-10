@@ -199,6 +199,8 @@ footer{ text-align:center; padding:6px; color:#b2bec3; font-size:.7rem; font-wei
         <button type="button" class="app-big-btn primary" id="btn-start">🎮 スタート!</button>
       </div>
       <p class="u9-hint">🔊は じぶんが 聞きたいときだけ おしてね。アプリは かってに しゃべらないよ。</p>
+      <!-- 先生用せってい(このアプリは 画面いっぱいの 盤面なので フッタの 下ではなく ここに おく) -->
+      <div class="app-cfg-btn-wrap" style="padding-top:14px"><button type="button" class="app-cfg-btn" id="btn-cfg">⚙️ 先生用</button></div>
     </div>
   </section>
 
@@ -263,32 +265,47 @@ function debounce(fn, ms){ var t=null; return function(){ var args=arguments, ct
 function shuffleArr(a){ if(window.AppUI && AppUI.shuffle) return AppUI.shuffle(a); var b=a.slice(); for(var i=b.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=b[i]; b[i]=b[j]; b[j]=t; } return b; }
 
 /* ============================================================
-   1. データ(教師向け: ここを書きかえると単語を変更できます)
+   1. データ(教師向け: ことばは せってい画面の「⚙️ 先生用」から かえて、URL と QR で くばれます)
    ============================================================ */
-var CARDS = {
-  animal: [
-    { word:'cat',      ja:'ねこ',     img:'cat.jpg',      emoji:'🐱' },
-    { word:'dog',      ja:'いぬ',     img:'dog.jpg',      emoji:'🐶' },
-    { word:'rabbit',   ja:'うさぎ',   img:'rabbit.jpg',   emoji:'🐰' },
-    { word:'bird',     ja:'とり',     img:'bird.jpg',     emoji:'🐦' },
-    { word:'elephant', ja:'ぞう',     img:'elephant.jpg', emoji:'🐘' },
-    { word:'lion',     ja:'ライオン', img:'lion.jpg',     emoji:'🦁' },
-    { word:'monkey',   ja:'さる',     img:'monkey.jpg',   emoji:'🐵' },
-    { word:'panda',    ja:'パンダ',   img:'panda.jpg',    emoji:'🐼' },
-    { word:'tiger',    ja:'とら',     img:'tiger.jpg',    emoji:'🐯' },
-    { word:'bear',     ja:'くま',     img:'bear.jpg',     emoji:'🐻' }
-  ],
-  body: [
-    { word:'head',     ja:'あたま',   img:'head.jpg',     emoji:'🙂' },
-    { word:'eye',      ja:'め',       img:'eye.jpg',      emoji:'👀' },
-    { word:'ear',      ja:'みみ',     img:'ear.jpg',      emoji:'👂' },
-    { word:'nose',     ja:'はな',     img:'nose.jpg',     emoji:'👃' },
-    { word:'mouth',    ja:'くち',     img:'mouth.jpg',    emoji:'👄' },
-    { word:'hand',     ja:'て',       img:'hand.jpg',     emoji:'✋' },
-    { word:'leg',      ja:'あし',     img:'leg.jpg',      emoji:'🦵' },
-    { word:'shoulder', ja:'かた',     img:'shoulder.jpg', emoji:'💪' }
-  ]
-};
+var CFG = AppUI.config({
+  id: 'g3_u9_animals',
+  title: 'どうぶつ・からだ神経衰弱',
+  button: '#btn-cfg',
+  lists: {
+    animal: { label: 'どうぶつ', min: 3, max: 20, items: [
+    { en:'cat',      img:'cat.jpg',      emoji:'🐱' },
+    { en:'dog',      img:'dog.jpg',      emoji:'🐶' },
+    { en:'rabbit',   img:'rabbit.jpg',   emoji:'🐰' },
+    { en:'bird',     img:'bird.jpg',     emoji:'🐦' },
+    { en:'elephant', img:'elephant.jpg', emoji:'🐘' },
+    { en:'lion',     img:'lion.jpg',     emoji:'🦁' },
+    { en:'monkey',   img:'monkey.jpg',   emoji:'🐵' },
+    { en:'panda',    img:'panda.jpg',    emoji:'🐼' },
+    { en:'tiger',    img:'tiger.jpg',    emoji:'🐯' },
+    { en:'bear',     img:'bear.jpg',     emoji:'🐻' }
+    ]},
+    body: { label: 'からだ', min: 3, max: 20, items: [
+    { en:'head',     img:'head.jpg',     emoji:'🙂' },
+    { en:'eye',      img:'eye.jpg',      emoji:'👀' },
+    { en:'ear',      img:'ear.jpg',      emoji:'👂' },
+    { en:'nose',     img:'nose.jpg',     emoji:'👃' },
+    { en:'mouth',    img:'mouth.jpg',    emoji:'👄' },
+    { en:'hand',     img:'hand.jpg',     emoji:'✋' },
+    { en:'leg',      img:'leg.jpg',      emoji:'🦵' },
+    { en:'shoulder', img:'shoulder.jpg', emoji:'💪' }
+    ]}
+  }
+});
+/* アプリの 中では ことばを word で よぶ */
+function wordsOf(k){ return CFG.list(k).map(function(w){ w.word = w.en; return w; }); }
+var CARDS = { animal: wordsOf('animal'), body: wordsOf('body') };
+/* 先生の ことばを つかう ときは カードの しゅるいの 見本の ことばも それに あわせる */
+if(CFG.active){
+  ['animal','body'].forEach(function(k){
+    var sub = document.querySelector('.u9-cat-btn[data-cat="' + k + '"] .app-mode-sub');
+    if(sub) sub.textContent = CARDS[k].slice(0, 3).map(function(w){ return w.word; }).join(', ') + (CARDS[k].length > 3 ? '...' : '');
+  });
+}
 var PLAYER_DEFS = [
   { icon:'🔴', label:'プレイヤー1', cls:'pink' },
   { icon:'🔵', label:'プレイヤー2', cls:'blue' },
@@ -392,7 +409,10 @@ function layoutGrid(){
   var gridEl = $('grid');
   if(!gridEl || !gridEl.children.length) return;
   var rect = gridEl.getBoundingClientRect();
-  var w = rect.width, h = rect.height;
+  /* 電子黒板モード(CSS zoom)では 画面上の 大きさが zoom ばい に なるので、
+     その ぶんを もどしてから マスの 大きさ(px)を きめる */
+  var z = AppUI.zoomOf(gridEl);
+  var w = rect.width / z, h = rect.height / z;
   if(w <= 0 || h <= 0) return;
   var n = gridEl.children.length;
   var gap = 12;
@@ -418,6 +438,8 @@ function layoutGrid(){
 window.addEventListener('resize', debounce(function(){
   if(curScreen === 'game') layoutGrid();
 }, 150));
+/* ゲームの とちゅうで 電子黒板モード(🖥 大きく)を きりかえたときも ならべなおす */
+function onBoardChange(){ if(curScreen === 'game') requestAnimationFrame(layoutGrid); }
 
 /* ============================================================
    6. ゲーム開始 / カード生成
@@ -455,6 +477,7 @@ function makeCard(w, uid){
   var sayBtn = document.createElement('button');
   sayBtn.type = 'button';
   sayBtn.className = 'mcard-say';
+  sayBtn.setAttribute('data-say', '');   /* おすと ことばを 読む */
   sayBtn.setAttribute('aria-label', 'きく: ' + w.word);
   sayBtn.textContent = '🔊';
   back.appendChild(imgWrap);
@@ -733,11 +756,9 @@ var HELP_HTML =
   '<li>ぜんぶ そろったら じゅんい はっぴょう!</li>' +
   '</ol>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:.85rem;line-height:1.8">' +
-  '💡 先生へ: 「めくったら 必ず 声に出す」を ルールに すると、ゲームが そのまま 語彙練習に なります。アプリは 単語を 自動では 読み上げません。</div>';
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  try{ AppUI.help(HELP_HTML, { title:'つかいかた' }); }catch(e){}
-});
+  '💡 先生へ: 「めくったら 必ず 声に出す」を ルールに すると、ゲームが そのまま 語彙練習に なります。アプリは 単語を 自動では 読み上げません。<br>' +
+  'せってい画面の「⚙️ 先生用」で どうぶつ・からだの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
+AppUI.setupHelp(HELP_HTML, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    13. テスト・デバッグ用フック(授業では使いません)
@@ -758,6 +779,7 @@ window.__u9State = function(){
   };
 };
 
+AppUI.boardMode({ onChange: onBoardChange });
 showScreen('setup');
 })();
 </script>

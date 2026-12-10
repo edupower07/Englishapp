@@ -167,7 +167,12 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
       <button class="big-btn green" id="btn-say" disabled>できたら 英語で言ってみる ▶</button>
       <button class="big-btn gray" id="btn-clear">さいしょから</button>
     </div>
-    <div class="sent-box hidden" id="sent-box"></div>
+    <div class="sent-box hidden" id="sent-box">
+      <div id="sent-lines"></div>
+      <div id="sent-tools" style="text-align:center;margin-top:10px"></div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-chain"></div>
+    </div>
   </section>
 
   <!-- ペアで チェーンあて -->
@@ -244,7 +249,7 @@ const QUIZ_COUNT = 8;
 const CREATURES = [
   // 海
   { id:"seaweed",  en:"seaweed", img:"seaweed.jpg",     emoji:"🌿", eats:[] },
-  { id:"plankton", en:"plankton", img:null,              emoji:"🦠", eats:[] },
+  { id:"plankton", en:"plankton", img:"plankton.jpg",    emoji:"🦠", eats:[] },
   { id:"shrimp",   en:"shrimp", img:"shrimp.jpg",      emoji:"🦐", eats:["plankton","seaweed"] },
   { id:"crab",     en:"crabs", img:"crab.jpg",        emoji:"🦀", eats:["seaweed","shrimp"] },
   { id:"fish",     en:"small fish", img:"fish.jpg",        emoji:"🐟", eats:["plankton","shrimp"] },
@@ -253,7 +258,7 @@ const CREATURES = [
   { id:"shark",    en:"sharks", img:"shark.jpg",       emoji:"🦈", eats:["fish","squid","octopus"] },
   { id:"whale",    en:"whales", img:"whale.jpg",       emoji:"🐋", eats:["plankton","fish","squid"] },
   // 陸
-  { id:"grass",    en:"grass", img:null,              emoji:"🌱", eats:[] },
+  { id:"grass",    en:"grass", img:"grass.jpg",         emoji:"🌱", eats:[] },
   { id:"grasshopper", en:"grasshoppers", img:"grasshopper.jpg", emoji:"🦗", eats:["grass"] },
   { id:"mouse",    en:"mice", img:"mouse.jpg",       emoji:"🐭", eats:["grass"] },
   { id:"frog",     en:"frogs", img:"frog.jpg",        emoji:"🐸", eats:["grasshopper"] },
@@ -352,16 +357,17 @@ function chainSentences(){
 $("btn-say").addEventListener("click", () => {
   /* まず じぶんの口で 言ってみる。読み上げは 行の 🔊 か「ぜんぶ きく」で。 */
   const lines = chainSentences();
-  $("sent-box").innerHTML = lines.map((t,i) =>
-    `<div class="sent-line ${i === lines.length-1 ? "eco" : ""}" data-t="${t}">🔊 ${t}</div>`).join("")
-    + `<div style="text-align:center;margin-top:10px"><button type="button" class="say-btn" id="btn-say-all">🔊 ぜんぶ きく</button></div>`;
+  $("sent-lines").innerHTML = lines.map((t,i) =>
+    `<div class="sent-line ${i === lines.length-1 ? "eco" : ""}" data-t="${t}">🔊 ${t}</div>`).join("");
   $("sent-box").classList.remove("hidden");
   sfx("pop");
-  $("btn-say-all").addEventListener("click", ev => {
-    ev.stopPropagation();
-    sfx("tap"); speakQueue(chainSentences());
-  });
 });
+/* 「ぜんぶ きく」(押した ときの チェーンの 文を 読む) */
+const sayAll = AppUI.sayButton(() => chainSentences(), { className:"say-btn", label:"🔊 ぜんぶ きく" });
+sayAll.id = "btn-say-all";
+$("sent-tools").appendChild(sayAll);
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-chain", { model: () => chainSentences() });
 $("sent-box").addEventListener("click", e => {
   const el = e.target.closest(".sent-line"); if(!el) return;
   speak(el.dataset.t);
@@ -410,11 +416,8 @@ function drawQuizQ(){
   /* 問題は かってに 読み上げない。聞きたいときは 🔊 をおす。 */
   $("q-text").innerHTML = "";
   $("q-text").appendChild(document.createTextNode(`What do ${eater.en} eat?`));
-  const sayQ = document.createElement("button");
-  sayQ.type = "button"; sayQ.className = "say-btn"; sayQ.textContent = "🔊";
-  sayQ.setAttribute("aria-label", "しつもんを きく 🔊");
+  const sayQ = AppUI.sayButton(`What do ${eater.en} eat?`, { className:"say-btn", aria:"しつもんを きく 🔊" });
   sayQ.style.marginLeft = "10px";
-  sayQ.addEventListener("click", () => { sfx("tap"); speak(`What do ${eater.en} eat?`); });
   $("q-text").appendChild(sayQ);
 }
 $("q-opts").addEventListener("click", e => {
@@ -462,8 +465,8 @@ $("q-opts").addEventListener("click", e => {
 // 👀 を おしたときだけ 4秒 見えて、また かくれる。
 // あてる人は 聞いたことばだけを たよりに 同じチェーンを 組み立てる。
 // ============================================================
-const PR_PEEK_MS = 4000;
-let prSecret = [], prChain = [], prTimer = null, prSolved = false;
+let prSecret = [], prChain = [], prSolved = false;
+let prPeek = null;   // AppUI.peek(下で つくる)
 let prTotal = 0, prOk = 0;
 
 /* 長さ3の 正しいチェーンを ランダムに つくる */
@@ -502,11 +505,7 @@ function prDrawSecret(revealed){
       <div class="chain-card">${creatureVisual(c)}<small>${c.en}</small></div>`;
   }).join("");
 }
-function prMask(){
-  clearTimeout(prTimer);
-  $("pr-peek").textContent = "👀 見る";
-  prDrawSecret(prSolved);
-}
+function prMask(){ if(prPeek) prPeek.close(); }
 function prDrawChain(){
   $("pr-chain").innerHTML = prChain.length === 0
     ? `<span class="chain-empty">聞いたとおりに、下からえらんで つないでみよう</span>`
@@ -535,7 +534,6 @@ function prDrawScore(){
   $("pr-ok").textContent = String(prOk);
 }
 function prNext(){
-  clearTimeout(prTimer);
   prSecret = randomChain();
   prChain = [];
   prSolved = false;
@@ -543,8 +541,8 @@ function prNext(){
   prDrawScore();
   $("pr-msg").textContent = ""; $("pr-msg").className = "msg";
   $("pr-after").classList.add("hidden");
-  $("pr-peek").textContent = "👀 見る";
-  prDrawSecret(false); prDrawChain(); prDrawPool();
+  prPeek.close();
+  prDrawChain(); prDrawPool();
 }
 $("pr-pool").addEventListener("click", e => {
   const el = e.target.closest(".creature");
@@ -575,8 +573,7 @@ $("pr-check").addEventListener("click", () => {
     prSolved = true; prOk++;
     prDrawScore();
     sfx("correct");
-    clearTimeout(prTimer);
-    prDrawSecret(true);
+    prPeek.close();   // せいかいで 見えたままに(prSolved)
     $("pr-msg").textContent = "⭕ ぴったり同じ! よく聞けたね";
     $("pr-msg").className = "msg ok";
     $("pr-after").classList.remove("hidden");
@@ -590,13 +587,10 @@ $("pr-check").addEventListener("click", () => {
     $("pr-msg").className = "msg ng";
   }
 });
-$("pr-peek").addEventListener("click", () => {
-  if(!prSecret.length) return;
-  sfx("tap");
-  clearTimeout(prTimer);
-  prDrawSecret(true);
-  $("pr-peek").textContent = "👀 見ています…";
-  prTimer = setTimeout(prMask, PR_PEEK_MS);
+prPeek = AppUI.peek({
+  button: "#pr-peek",
+  enabled: () => prSecret.length > 0,
+  render: open => prDrawSecret(open || prSolved)
 });
 $("pr-next").addEventListener("click", () => { sfx("pop"); prNext(); });
 $("pr-say").addEventListener("click", () => {
@@ -623,36 +617,20 @@ $("btn-home").addEventListener("click", () => {
 show("scr-mode");
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3><p>生きもののつながり(食物連鎖)を 英語で つくって 出題する アプリです。</p><h4>🔗 フードチェーンをつくる</h4><ol><li>生きものを ならべて つながりを つくる(えらんでも 読み上げません)</li><li>まず <b>じぶんの声で</b> 友だちに 出題してみる(Eagles eat snakes. のように)</li><li>行の 🔊 や「ぜんぶ きく」で たしかめる</li></ol><h4>❓ 食物連鎖クイズ</h4><p>8問。問題は 🔊 を おしたときだけ 読み上げます。</p><h4>🤝 ペアで チェーンあて</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつのチェーンを 4秒だけ 見る</li><li><b>Eagles eat snakes.</b> のように 英語で つたえる</li><li><b>あてる人</b>が 聞いたとおりに 同じチェーンを 組み立てる</li></ol><div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。理科の学びと つながる 教科横断の活動です。児童が 出題者になる時間を 多めに。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>生きもののつながり(食物連鎖)を 英語で つくって 出題する アプリです。</p>' +
+  '<h4>🔗 フードチェーンをつくる</h4><ol><li>生きものを ならべて つながりを つくる(えらんでも 読み上げません)</li><li>まず <b>じぶんの声で</b> 友だちに 出題してみる(Eagles eat snakes. のように)</li><li>行の 🔊 や「ぜんぶ きく」で たしかめる</li><li>🎙 ろくおん で じぶんの声と お手本を 聞きくらべる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ol>' +
+  '<h4>❓ 食物連鎖クイズ</h4><p>8問。問題は 🔊 を おしたときだけ 読み上げます。</p>' +
+  '<h4>🤝 ペアで チェーンあて</h4><ol><li><b>出す人</b>が「👀 見る」で ひみつのチェーンを 4秒だけ 見る</li><li><b>Eagles eat snakes.</b> のように 英語で つたえる</li><li><b>あてる人</b>が 聞いたとおりに 同じチェーンを 組み立てる</li></ol>' +
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。理科の学びと つながる 教科横断の活動です。児童が 出題者になる時間を 多めに。<br>ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
+
 </body>
 </html>

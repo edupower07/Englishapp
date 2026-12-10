@@ -178,6 +178,8 @@ main{max-width:960px;margin:0 auto;padding:16px 16px 72px}
           <div class="meishi-lines" id="card-lines"></div>
         </div>
       </div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-card"></div>
       <div class="app-btn-row">
         <button type="button" class="app-big-btn blue" id="btn-print">🖨️ 印刷</button>
         <button type="button" class="app-big-btn gray" id="btn-again">えらび直す</button>
@@ -240,9 +242,19 @@ main{max-width:960px;margin:0 auto;padding:16px 16px 72px}
 <script src="../shared/app-ui.js"></script>
 <script>
 /* ============================================================
-   データ(先生向け:ここを書きかえると選択肢を変えられます)
+   データ(先生向け:ことばの リストは ヘッダの「⚙️ 先生用」から かえて、
+   URL と QR で くばれます)
    ============================================================ */
-const COLORS = [
+const CFG = AppUI.config({
+  id: "g5_u1_spelling",
+  title: "名前スペリング&自己紹介カード",
+  lists: {
+    color: {
+      label: "すきな色", min: 2, max: 12, base: ["en"],
+      fields: { hex: "色(#e74c3c など。空なら 英語の 色名)" },
+      /* 先生が 足した 色で 色が 空のときは 英語の 色名(brown など)を そのまま つかう */
+      derive: it => ({ hex: String(it.en).replace(/[^a-zA-Z]/g, "").toLowerCase() }),
+      items: [
   { en:"red",    hex:"#e74c3c" },
   { en:"blue",   hex:"#3498db" },
   { en:"yellow", hex:"#f1c40f" },
@@ -251,28 +263,35 @@ const COLORS = [
   { en:"purple", hex:"#9b59b6" },
   { en:"black",  hex:"#2d3436" },
   { en:"orange", hex:"#e67e22" },
-];
-const SPORTS = [
+    ]},
+    sport: { label: "すきなスポーツ", min: 2, max: 12, items: [
   { en:"soccer",     img:"soccer.jpg",     emoji:"⚽" },
   { en:"baseball",   img:"baseball.jpg",   emoji:"⚾" },
   { en:"basketball", img:"basketball.jpg", emoji:"🏀" },
   { en:"tennis",     img:"tennis.jpg",     emoji:"🎾" },
   { en:"swimming",   img:"swimming.jpg",   emoji:"🏊" },
   { en:"dodgeball",  img:"dodgeball.jpg",  emoji:"🤾" },
-];
-const FOODS = [
+    ]},
+    food: { label: "すきな食べもの", min: 2, max: 12, items: [
   { en:"pizza",          img:"pizza.jpg",          emoji:"🍕" },
   { en:"sushi",          img:"sushi.jpg",          emoji:"🍣" },
   { en:"curry and rice", img:"curry and rice.jpg", emoji:"🍛" },
   { en:"ramen",          img:"ramen.jpg",          emoji:"🍜" },
   { en:"ice cream",      img:"ice cream.jpg",      emoji:"🍦" },
   { en:"hamburgers",     img:"hamburger.jpg",      emoji:"🍔" },
-];
-/* クイズのお題。実在のクラスメイトの名前を使わなくても遊べるように用意している */
-const NAME_DECK = [
-  "EMMA","OLIVER","SOPHIA","LUCAS","MIA","NOAH","AVA","LIAM",
-  "CHLOE","ETHAN","HANNAH","JACOB","OLIVIA","BENJAMIN","ZOE","DANIEL",
-];
+    ]},
+    /* クイズのお題。実在のクラスメイトの名前を使わなくても遊べるように用意している */
+    names: { label: "クイズの 名前(英字だけ)", min: 2, max: 40, base: ["en"],
+      items: ["EMMA","OLIVER","SOPHIA","LUCAS","MIA","NOAH","AVA","LIAM",
+              "CHLOE","ETHAN","HANNAH","JACOB","OLIVIA","BENJAMIN","ZOE","DANIEL"].map(en => ({ en })) }
+  }
+});
+const COLORS = CFG.list("color");
+const SPORTS = CFG.list("sport");
+const FOODS = CFG.list("food");
+/* お題は 英字だけ・大文字に そろえる(先生が Emma や mei-li と 入れても よいように) */
+const NAME_DECK = CFG.list("names").map(x => String(x.en).replace(/[^a-zA-Z]/g, "").toUpperCase()).filter(Boolean);
+if(NAME_DECK.length < 2) NAME_DECK.splice(0, NAME_DECK.length, ...CFG.defaults("names").map(x => x.en));
 
 /* ============================================================
    共通
@@ -419,26 +438,15 @@ $("btn-make").addEventListener("click", () => {
     likes.appendChild(d);
   });
 
-  const lines = $("card-lines");
-  lines.innerHTML = "";
-  cardLines().forEach(text => {
-    const row = document.createElement("div");
-    row.className = "m-line";
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "say"; b.textContent = "🔊";
-    b.setAttribute("aria-label", "この文を聞く");
-    b.addEventListener("click", () => { sfx("tap"); say(text); });
-    const t = document.createElement("span");
-    t.className = "txt"; t.textContent = text;
-    row.appendChild(b); row.appendChild(t);
-    lines.appendChild(row);
-  });
+  AppUI.sayLines("#card-lines", cardLines(), { lineClass:"m-line", btnClass:"say", textClass:"txt", aria:"この文を聞く 🔊" });
 
   $("step-done").classList.remove("app-hidden");
   /* できあがっても読み上げない。まず子どもが自分の口で言う。 */
   $("step-done").scrollIntoView({ behavior:"smooth", block:"start" });
 });
 $("btn-print").addEventListener("click", () => window.print());
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-card", { model: () => cardLines() });
 $("btn-again").addEventListener("click", () => {
   $("step-done").classList.add("app-hidden");
   $("step-likes").scrollIntoView({ behavior:"smooth", block:"start" });
@@ -472,16 +480,14 @@ function nextQuestion(){
   if(!target){
     t.textContent = "「じぶんの名前で やる」には 先に カードづくりで 名前を 入れてね";
     t.style.fontSize = ".95rem"; t.style.letterSpacing = "0";
-    t.classList.remove("masked");
   }else{
     t.textContent = target;
     t.style.fontSize = ""; t.style.letterSpacing = "";
-    /* 1台を2人で のぞきこむので、お題は はじめから かくしておく。
-       出す人が 見たいときだけ 出して、すぐ また かくれる。 */
-    t.classList.add("masked");
-    $("btn-mask").textContent = "👀 見る";
   }
-  clearTimeout(peekTimer);
+  /* 1台を2人で のぞきこむので、お題は はじめから かくしておく。
+     出す人が 見たいときだけ 出して、すぐ また かくれる。 */
+  pk.close();
+  if(!target) t.classList.remove("masked");   /* 説明の 文は かくさない */
   $("quiz-answer").value = "";
   $("quiz-judge").textContent = "";
   $("quiz-judge").className = "judge";
@@ -491,27 +497,8 @@ $("btn-deck-names").addEventListener("click", () => { deck = "names"; sfx("tap")
 $("btn-deck-mine").addEventListener("click", () => { deck = "mine"; sfx("tap"); nextQuestion(); });
 $("btn-next").addEventListener("click", () => { sfx("tap"); nextQuestion(); });
 $("btn-clear").addEventListener("click", () => { sfx("tap"); $("quiz-answer").value = ""; $("quiz-answer").focus(); });
-/* 👀を押すと PEEK_MS だけ お題が見える。時間が来たら自動で かくれる。 */
-const PEEK_MS = 4000;
-let peekTimer = null;
-function maskNow(){
-  $("quiz-target").classList.add("masked");
-  $("btn-mask").textContent = "👀 見る";
-  clearTimeout(peekTimer);
-}
-$("btn-mask").addEventListener("click", () => {
-  if(!target) return;
-  sfx("tap");
-  const t = $("quiz-target");
-  if(t.classList.contains("masked")){
-    t.classList.remove("masked");
-    $("btn-mask").textContent = "🙈 かくす";
-    clearTimeout(peekTimer);
-    peekTimer = setTimeout(maskNow, PEEK_MS);
-  }else{
-    maskNow();
-  }
-});
+/* 👀を押すと 4秒だけ お題が見える。時間が来たら自動で かくれる(もう一度 おしても かくれる)。 */
+const pk = AppUI.peek({ button:"#btn-mask", target:"#quiz-target", maskClass:"masked", toggle:true, enabled:() => !!target });
 $("btn-check").addEventListener("click", () => {
   if(!target || answered) return;
   const given = ($("quiz-answer").value || "").replace(/[^a-zA-Z]/g, "").toUpperCase();
@@ -565,15 +552,18 @@ const HELP = `
   <li><b>打つ人</b>は 画面を 見ずに 聞いて 打ちこむ</li>
   <li>「こたえあわせ」を おしてから お手本が 聞けます</li>
 </ol>
+<h4>🎙 ろくおん</h4>
+<ol>
+  <li>カードが できたら 🎙 ろくおん で じぶんの声を とって、お手本(🔊)と 聞きくらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>
+</ol>
 <div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">
   💡 <b>先生へ:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。
   まず 子どもが 自分の口で 言ってから 確かめる、という順番で つかってください。
-  クイズは 画面を 見せない「情報差」があるので、<b>How do you spell it?</b> を 本当に たずねる 必要が 生まれます。
+  クイズは 画面を 見せない「情報差」があるので、<b>How do you spell it?</b> を 本当に たずねる 必要が 生まれます。<br>
+  ヘッダの「⚙️ 先生用」で 色・スポーツ・食べもの・クイズの 名前を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。
 </div>`;
-$("btn-help").addEventListener("click", () => {
-  sfx("tap");
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:"つかいかた" });
-});
+AppUI.setupHelp(HELP, { button:"#btn-help", title:"つかいかた" });
+AppUI.boardMode();
 
 buildChips();
 renderScore();

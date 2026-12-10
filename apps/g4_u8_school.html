@@ -351,7 +351,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
 
       <div class="sch-side-col">
         <div class="app-btn-row">
-          <button type="button" class="app-big-btn blue" id="btn-guess-listen" style="min-height:84px;font-size:1.15rem">🔊 道あんないを 聞く</button>
+          <button type="button" class="app-big-btn blue" id="btn-guess-listen" data-say style="min-height:84px;font-size:1.15rem">🔊 道あんないを 聞く</button>
         </div>
         <div class="sch-program" id="guess-program"></div>
         <div class="app-btn-row">
@@ -436,9 +436,17 @@ function cardArt(f,e){ return (window.AppUI && AppUI.cardArt) ? AppUI.cardArt(f,
 function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると 教室や地図を変更できます)
+   1. データ(先生向け: 教室の ことばは ヘッダの「⚙️ 先生用」から かえて、
+      URL と QR で くばれます。はじめの 地図(DEFAULT_MAP)は ここを 書きかえてください)
    ============================================================ */
-var BUILDINGS = [
+var CFG = AppUI.config({
+  id: 'g4_u8_school',
+  title: '学校の道案内',
+  lists: {
+    buildings: {
+      label: '教室(マップづくりの カード)', min: 2, max: 20,
+      derive: function(it){ return { id: it.en }; },
+      items: [
   { id:'library',   en:'library',              img:'library.jpg',                    emoji:'📚' },
   { id:'gym',       en:'gym',                  img:'gym.jpg',                        emoji:'🤸' },
   { id:'music',     en:'music room',           img:'music room.jpg',                 emoji:'🎵' },
@@ -451,8 +459,16 @@ var BUILDINGS = [
   { id:'classroom', en:'classroom',            img:'classroom.jpg',                  emoji:'🪑' },
   { id:'entrance',  en:'entrance',             img:'entrance.jpg',                   emoji:'🚪' },
   { id:'pool',      en:'swimming pool',        img:'swimming pool.jpg',              emoji:'🏊' }
-];
-var BBY = {}; BUILDINGS.forEach(function(b){ BBY[b.id] = b; });
+      ]
+    }
+  }
+});
+function fixBuilding(b){ if(!b.id) b.id = b.en; return b; }
+var BUILDINGS = CFG.list('buildings').map(fixBuilding);
+/* はじめの 地図・ほぞんした 地図が 先生の リストに ない 教室を さしていても 絵と ことばが 出るように、
+   さいしょの 教室も 引けるように しておく */
+var BBY = {};
+CFG.defaults('buildings').map(fixBuilding).concat(BUILDINGS).forEach(function(b){ BBY[b.id] = b; });
 function bOf(id){ return BBY[id]; }
 
 var W = 5, H = 5;
@@ -558,7 +574,10 @@ MapView.prototype.cellOffset = function(x,y){
   var stage = this.walkerEl.offsetParent || this.gridEl.parentElement;
   var sRect = stage.getBoundingClientRect();
   var cRect = cell.getBoundingClientRect();
-  return { left: cRect.left - sRect.left, top: cRect.top - sRect.top, w: cRect.width, h: cRect.height };
+  /* 黒板モード(CSS zoom)では rect が ズーム後の 大きさに なるので、CSS px に もどす */
+  var z = (stage.offsetWidth > 0) ? (sRect.width / stage.offsetWidth) : 1;
+  if(!(z > 0)) z = 1;
+  return { left: (cRect.left - sRect.left) / z, top: (cRect.top - sRect.top) / z, w: cRect.width / z, h: cRect.height / z };
 };
 MapView.prototype.placeWalker = function(x,y,dir,animate){
   var o = this.cellOffset(x,y);
@@ -635,6 +654,7 @@ var guideView, guideWalker = { x:START.x, y:START.y, dir:0 };
 var guideProgram = [];
 var guideSecret = null;      /* 建物(あんない役だけが知っている) */
 var guideEyeOpen = false;
+var guidePeek = null;
 var guideRunning = false;
 var guideScore = 0;
 
@@ -668,8 +688,10 @@ function initGuideScreen(){
     drawGuideProgram();
   });
   function say2(t){ say(t); }
-  $('btn-guide-eye').addEventListener('click', function(){
-    guideEyeOpen = !guideEyeOpen; sfx('tap'); renderGuideSecret();
+  /* 🙈 かくす / 👀 見る の 切りかえ(時間では とじない。AppUI.peek の ms:0) */
+  guidePeek = AppUI.peek({
+    button: '#btn-guide-eye', ms: 0, idleLabel: '👀 見る', openLabel: '🙈 かくす', initial: 'none',
+    render: function(open){ guideEyeOpen = open; renderGuideSecret(); }
   });
   $('btn-guide-run').addEventListener('click', runGuideProgram);
   $('btn-guide-clear').addEventListener('click', function(){
@@ -685,7 +707,6 @@ function renderGuideSecret(){
   var body = $('guide-secret-body');
   body.innerHTML = '';
   if(!guideEyeOpen){
-    $('btn-guide-eye').textContent = '👀 見る';
     $('guide-eye-state').textContent = 'かくれています';
     var h = document.createElement('div');
     h.className = 'sch-secret-hidden';
@@ -693,7 +714,6 @@ function renderGuideSecret(){
     body.appendChild(h);
     return;
   }
-  $('btn-guide-eye').textContent = '🙈 かくす';
   $('guide-eye-state').textContent = 'あんない役だけ 見よう';
   var bd = bOf(guideSecret.id);
   var im = document.createElement('span');
@@ -703,10 +723,8 @@ function renderGuideSecret(){
   var wrap = document.createElement('div');
   var w = document.createElement('div'); w.className = 'sch-secret-word'; w.textContent = bd.en;
   wrap.appendChild(w);
-  var sayBtn = document.createElement('button');
-  sayBtn.type = 'button'; sayBtn.className = 'app-big-btn sm outline'; sayBtn.style.marginTop = '6px';
-  sayBtn.textContent = '🔊 It’s the ' + bd.en + '.';
-  sayBtn.addEventListener('click', function(){ sfx('tap'); say('It’s the ' + bd.en + '.'); });
+  var sayBtn = AppUI.sayButton('It’s the ' + bd.en + '.', { className:'app-big-btn sm outline', label:'🔊 It’s the ' + bd.en + '.' });
+  sayBtn.style.marginTop = '6px';
   wrap.appendChild(sayBtn);
   body.appendChild(wrap);
 }
@@ -742,7 +760,7 @@ function newGuideSecret(){
   var pool = town.length ? town : DEFAULT_MAP;
   var pick = pool[Math.floor(Math.random() * pool.length)];
   guideSecret = bOf(pick.id);
-  renderGuideSecret();
+  guidePeek.close();
 }
 function runGuideProgram(){
   if(guideRunning) return;
@@ -834,7 +852,7 @@ function initGuessScreen(){
 }
 function speakQueue(lines){
   /* まとめ読みは キットの speakQueue に まかせる(speak だと 前の行を 止めてしまう) */
-  try{ if(window.AppUI && AppUI.speakQueue) AppUI.speakQueue(lines); }catch(e){}
+  AppUI.speakQueue(lines);
 }
 function drawGuessProgramHidden(){
   $('guess-program').innerHTML = '<span class="sch-p-empty">🔊で 道あんないを 聞いてみよう(まだ ひみつだよ)</span>';
@@ -895,10 +913,8 @@ function runGuessProgram(){
         msg.className = 'sch-msg warn';
       }
       if(here){
-        var b2 = document.createElement('button');
-        b2.type = 'button'; b2.className = 'app-big-btn sm outline'; b2.style.marginTop = '8px';
-        b2.textContent = '🔊 It’s the ' + hereWord + '.';
-        b2.addEventListener('click', function(){ sfx('tap'); say('It’s the ' + hereWord + '.'); });
+        var b2 = AppUI.sayButton('It’s the ' + hereWord + '.', { className:'app-big-btn sm outline', label:'🔊 It’s the ' + hereWord + '.' });
+        b2.style.marginTop = '8px';
         msg.appendChild(document.createElement('br'));
         msg.appendChild(b2);
       }
@@ -1079,12 +1095,10 @@ var HELP =
   '💡 <b>先生へ:</b> 道じゅんの文は アプリが 読み上げません(言うのは 子どもです)。' +
   '🔊は たんご・文の 言い方モデルとしてだけ つかってください。' +
   '「道案内チャレンジ」の 正誤は アプリが判定せず、<b>あんない役の子ども</b> が じぶんの目で たしかめます。' +
-  'マップは 自校の校舎に あわせると、実際の 校内たんけんの 道案内に つながります。</div>';
+  'マップは 自校の校舎に あわせると、実際の 校内たんけんの 道案内に つながります。' +
+  '<br>ヘッダの「⚙️ 先生用」で 教室カードの ことばを かえ(自校の 教室名など)、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    9. 画面きりかえ
@@ -1136,6 +1150,15 @@ initGuideScreen();
 initGuessScreen();
 initEditScreen();
 go('mode');
+AppUI.boardMode();
+/* 黒板モードの きりかえで マスの 大きさが かわるので、キャラクターを 置きなおす */
+document.addEventListener('click', function(e){
+  if(!e.target.closest || !e.target.closest('.app-board-btn')) return;
+  setTimeout(function(){
+    if(curScreen === 'guide' && !guideRunning) guideView.placeWalker(guideWalker.x, guideWalker.y, guideWalker.dir, false);
+    if(curScreen === 'guess' && !guessRunning) guessView.placeWalker(guessWalker.x, guessWalker.y, guessWalker.dir, false);
+  }, 60);
+});
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__schoolState = function(){

@@ -187,7 +187,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
 
       <!-- えらぶ画面 -->
       <div id="pair-pick-panel">
-        <button type="button" class="f-bubble" id="pair-ask-btn">
+        <button type="button" class="f-bubble" id="pair-ask-btn" data-say>
           <span class="f-bubble-txt">How are you?<small>タップで きこえるよ</small></span>
           <span class="f-bubble-ico">🔊</span>
         </button>
@@ -197,10 +197,12 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
       <!-- 言う画面 -->
       <div id="pair-say-panel" class="app-hidden">
         <div class="f-say-card">
-          <button type="button" class="f-say-mini f-say-mini-lg" id="btn-pair-say" aria-label="お手本の 発音を 聞く">🔊</button>
+          <button type="button" class="f-say-mini f-say-mini-lg" id="btn-pair-say" aria-label="お手本の 発音を 聞く" data-say>🔊</button>
           <div class="f-say-img" id="pair-say-img"></div>
           <div class="f-say-sentence" id="pair-say-sentence">I'm happy.</div>
           <p class="f-hint" style="margin-top:8px">じぶんの こえで 言ってみよう!</p>
+          <!-- じぶんの声を ろくおんして お手本(🔊)と くらべる(マイクが ない 端末では 出ない) -->
+          <div id="rec-pair"></div>
         </div>
         <div class="app-btn-row" style="margin-top:16px">
           <button type="button" class="app-big-btn gray" id="btn-pair-back">↩️ えらびなおす</button>
@@ -289,21 +291,33 @@ function countdownEl(el, sec, onEnd, opts){
 }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると 内容を変更できます)
+   1. データ(先生向け: きもちの ことばは ヘッダの「⚙️ 先生用」から かえて、URL と QR で くばれます)
    ============================================================ */
 var GESTURE_SECONDS = 10;
-var EMOTIONS = [
-  { word:"happy", img:"happy.jpg",   emoji:"😊", hint:"りょう手をあげて にっこり!" },
-  { word:"fine", img:"fine.jpg",    emoji:"😀", hint:"むねをはって グッドポーズ" },
-  { word:"good", img:"good.jpg",    emoji:"🙂", hint:"おやゆびを立てて グー!" },
-  { word:"sad", img:"sad.jpg",     emoji:"😢", hint:"目をこすって しくしく…" },
-  { word:"angry", img:"angry.jpg",   emoji:"😠", hint:"ほっぺをふくらませて プンプン!" },
-  { word:"tired", img:"tired.jpg",   emoji:"😮‍💨", hint:"かたを おとして ぐったり…" },
-  { word:"hungry", img:"hungry.jpg",  emoji:"😋", hint:"おなかを おさえてみよう" },
-  { word:"sleepy", img:"sleepy.jpg",  emoji:"😪", hint:"大きな あくびを してみよう" },
-  { word:"thirsty", img:"thirsty.jpg", emoji:"🥤", hint:"のみものを のむまねを しよう" },
-  { word:"scared", img:"scared.jpg",  emoji:"😨", hint:"りょう手で かおを かくそう" }
-];
+var CFG = AppUI.config({
+  id: 'g3_u2_feelings',
+  title: 'きもちジェスチャーカード',
+  lists: {
+    emotions: {
+      label: 'きもちの ことば', min: 3, max: 16,
+      fields: { hint: 'ジェスチャーの ヒント' },
+      items: [
+  { en:"happy",   img:"happy.jpg",   emoji:"😊", hint:"りょう手をあげて にっこり!" },
+  { en:"fine",    img:"fine.jpg",    emoji:"😀", hint:"むねをはって グッドポーズ" },
+  { en:"good",    img:"good.jpg",    emoji:"🙂", hint:"おやゆびを立てて グー!" },
+  { en:"sad",     img:"sad.jpg",     emoji:"😢", hint:"目をこすって しくしく…" },
+  { en:"angry",   img:"angry.jpg",   emoji:"😠", hint:"ほっぺをふくらませて プンプン!" },
+  { en:"tired",   img:"tired.jpg",   emoji:"😮‍💨", hint:"かたを おとして ぐったり…" },
+  { en:"hungry",  img:"hungry.jpg",  emoji:"😋", hint:"おなかを おさえてみよう" },
+  { en:"sleepy",  img:"sleepy.jpg",  emoji:"😪", hint:"大きな あくびを してみよう" },
+  { en:"thirsty", img:"thirsty.jpg", emoji:"🥤", hint:"のみものを のむまねを しよう" },
+  { en:"scared",  img:"scared.jpg",  emoji:"😨", hint:"りょう手で かおを かくそう" }
+      ]
+    }
+  }
+});
+/* アプリの 中では ことばを word で よぶ */
+var EMOTIONS = CFG.list('emotions').map(function(e){ e.word = e.en; return e; });
 
 /* ============================================================
    2. 画面切りかえ
@@ -364,7 +378,7 @@ $('flip-grid').addEventListener('click', function(e){
     if(!revealedAllDone && Object.keys(revealedWords).length >= EMOTIONS.length){
       revealedAllDone = true;
       setTimeout(function(){
-        celebrate({ title:'ぜんぶ めくったね! 🌟', sub:'10この きもち、ぜんぶ おぼえられたかな?', icon:'🌟', autoHideMs:2400 });
+        celebrate({ title:'ぜんぶ めくったね! 🌟', sub:EMOTIONS.length + 'この きもち、ぜんぶ おぼえられたかな?', icon:'🌟', autoHideMs:2400 });
       }, 350);
     }
   }
@@ -375,6 +389,9 @@ $('flip-grid').addEventListener('click', function(e){
    ============================================================ */
 var pairTurn = 'A';
 var pairEmo = null;
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+var pairRec = AppUI.recorder('#rec-pair', { model: function(){ return pairEmo ? "I'm " + pairEmo.word + "." : ''; },
+                                            labels:{ play:'▶ じぶんの こえ', model:'🔊 おてほん' } });
 function turnLabel(t){ return t === 'A' ? 'A さん' : 'B さん'; }
 function otherTurn(t){ return t === 'A' ? 'B' : 'A'; }
 function updateTurnChip(){
@@ -422,6 +439,7 @@ function showPairSay(){
   imgWrap.innerHTML = '';
   imgWrap.appendChild(cardImgEl(pairEmo.img, pairEmo.emoji));
   $('pair-say-sentence').textContent = "I'm " + pairEmo.word + ".";
+  pairRec.clear();
 }
 function showPairNext(){
   $('pair-say-panel').classList.add('app-hidden');
@@ -495,7 +513,7 @@ function renderGesTopic(e, spinning){
   }else{
     visual.appendChild(cardImgEl(e.img, e.emoji));
     $('ges-word').textContent = e.word;
-    $('ges-hint').textContent = 'ヒント: ' + e.hint;
+    $('ges-hint').textContent = e.hint ? 'ヒント: ' + e.hint : '';   /* 先生が 足した ことばは ヒントが 空の ことも ある */
   }
 }
 function startRoulette(){
@@ -588,7 +606,7 @@ function renderGesture(){
     timeupMsg.classList.remove('app-hidden');
     actions.innerHTML =
       '<button type="button" class="app-big-btn green f-ok-btn" id="btn-ges-correct">😲 せいかい!(まだ こたえられるよ)</button>' +
-      '<button type="button" class="app-big-btn blue sm" id="btn-ges-hear">🔊 こたえを きく</button>' +
+      '<button type="button" class="app-big-btn blue sm" id="btn-ges-hear" data-say>🔊 こたえを きく</button>' +
       '<button type="button" class="app-big-btn primary f-again-btn" id="btn-ges-again">🔁 もういっかい</button>';
   }else if(gesPhase === 'correct'){
     stage.classList.add('app-hidden');
@@ -616,10 +634,7 @@ $('mode-pair').addEventListener('click', function(){
 });
 $('mode-gesture').addEventListener('click', function(){ sfx('tap'); resetGesture(); show('scr-gesture'); });
 $('btn-home').addEventListener('click', function(){ sfx('tap'); show('scr-mode'); });
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  try{
-    AppUI.help(
+AppUI.setupHelp(
       '<p>Let\'s Try! 1 Unit 2「<b>How are you?</b> / <b>I\'m happy.</b>」の きもちの ことばに 慣れ親しむ アプリです。' +
       'アプリは <b>子どもの かわりに 話しません</b>。英語の おてほんは 🔊 ボタンを おした ときだけ ながれます。</p>' +
       '<h4 style="margin:14px 0 4px;font-size:1rem">🃏 カードめくり</h4>' +
@@ -631,6 +646,7 @@ $('btn-help').addEventListener('click', function(){
       '<ul>' +
       '<li>「How are you?」を 聞いたら、いまの ほんとうの きもちの カードを えらぼう</li>' +
       '<li>絵が 出たら <b>じぶんの こえで</b> "I\'m happy." のように 言おう(アプリは 言ってくれないよ)</li>' +
+      '<li>🎙 ろくおん で じぶんの こえを きいて、🔊 お手本と くらべられるよ(マイクが ある ときだけ)</li>' +
       '<li>つたわったら、聞いた人が「つたわった! ⭕」を おす → 「🔄 こうたい」で 交代しよう</li>' +
       '</ul>' +
       '<h4 style="margin:14px 0 4px;font-size:1rem">💃 ジェスチャーあてっこ</h4>' +
@@ -638,18 +654,18 @@ $('btn-help').addEventListener('click', function(){
       '<li>「🎲 きもちを きめる」で お題を ルーレットで きめるよ</li>' +
       '<li>「▶️ スタート」で 3びょうの じゅんび、そのあと こえを出さず ジェスチャーで あらわそう</li>' +
       '<li>まわりの 友だちが わかったら「😲 せいかい!」。「🔁 もういっかい」で つぎの おだいへ</li>' +
-      '<li>10この きもちが ぜんぶ 出るまで、おなじ おだいは くりかえし 出ないよ</li>' +
+      '<li>' + EMOTIONS.length + 'この きもちが ぜんぶ 出るまで、おなじ おだいは くりかえし 出ないよ</li>' +
       '</ul>' +
       '<div style="background:#fffbe8;border:2px dashed var(--yellow);border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8">' +
-      '💡 先生向け: 決まった 答えを 言わせるより、その日の 本当の 気持ちを 選ばせることを 大切に してください。</div>',
-      { title: '❓ このアプリの つかいかた' }
-    );
-  }catch(e){}
-});
+      '💡 先生向け: 決まった 答えを 言わせるより、その日の 本当の 気持ちを 選ばせることを 大切に してください。<br>' +
+      'ろくおんは 端末の 中だけで、どこにも 送りません。ヘッダの「⚙️ 先生用」で きもちの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { button: '#btn-help', title: 'このアプリの つかいかた', icon: '❓' }
+);
 
 /* ============================================================
    7. 初期化
    ============================================================ */
+AppUI.boardMode();
 updateTurnChip();
 resetGesture();
 show('scr-mode');

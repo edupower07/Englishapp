@@ -13,17 +13,29 @@
   7. JSエラーが0件
 
 使い方:
-    (リポジトリのルートで) python3 -m http.server 8000 &
-    python3 check_app.py apps/g5_u1_spelling.html [...]
+    python3 tools/check_app.py                 # 引数なしなら apps/*.html 全部
+    python3 tools/check_app.py apps/g6_*.html  # しぼって検査
+    python3 tools/check_app.py -j 1 apps/g6_u1_profile.html   # 1本ずつ(並列なし)
+
+  静的サーバは 自動で 立てる(8000番で 動いていれば それを つかう。
+  BASE_URL 環境変数で 指定も できる)。ブラウザは tools/pwkit.py が
+  自動で さがす(CHROME_PATH 環境変数で 上書きできる)。
 """
+import argparse
+import multiprocessing as mp
+import os
 import re
 import sys
+import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pwkit  # noqa: E402
 
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+ROOT = pwkit.ROOT
 BASE = "http://127.0.0.1:8000"
-CHROME = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"
 
 # 操作ラベルは「日本語併記」ではないので語彙検査から除く
 OP_WORDS = set("""
@@ -32,21 +44,7 @@ OP_WORDS = set("""
 つぎ まえ リセット クリア ぜんぶ えらぶ きめる きろく はっぴょう れんしゅう
 """.split())
 
-# 発話を数える計器。アプリのどのスクリプトより先に入れる
-PROBE = """
-window.__speakLog = [];
-(function(){
-  if(!window.speechSynthesis) { window.speechSynthesis = {}; }
-  var s = window.speechSynthesis;
-  var orig = s.speak ? s.speak.bind(s) : function(){};
-  s.speak = function(u){
-    try { window.__speakLog.push(String(u && u.text || '')); } catch(e){}
-    // 実際には鳴らさない(ヘッドレスで詰まらせない)
-  };
-  s.cancel = s.cancel || function(){};
-  s.getVoices = s.getVoices || function(){ return []; };
-})();
-"""
+PROBE = pwkit.PROBE
 
 
 class Result:
@@ -65,16 +63,19 @@ class Result:
     def total(self):
         return len(self.checks)
 
-    def report(self):
-        print(f"\n── {self.name}  {self.passed}/{self.total}")
+    def report(self, verbose=True):
+        out = [f"\n── {self.name}  {self.passed}/{self.total}"]
         for ok, label, detail in self.checks:
+            if not verbose and ok:
+                continue
             mark = "  OK " if ok else "  NG "
-            print(f"{mark}{label}" + (f"  … {detail}" if detail else ""))
+            out.append(f"{mark}{label}" + (f"  … {detail}" if detail else ""))
+        print("\n".join(out))
         return self.passed == self.total
 
 
 def static_checks(path: Path, r: Result):
-    src = path.read_text(encoding="utf-8")
+    src = (ROOT / path).read_text(encoding="utf-8")
     r.add("shared/app-ui.css" in src, "共通CSSを読み込んでいる")
     r.add("shared/app-ui.js" in src, "共通JSを読み込んでいる")
     # 各アプリが独自に持っていた声パッチは、キットに移したので残っていないはず
@@ -164,6 +165,9 @@ def clickables(page):
             if (t.includes('🔊') || t.includes('🎙')) return;
             // data-say は「押したら鳴る」と明示した操作子。自動発話ではない
             if (el.hasAttribute('data-say')) return;
+            // data-teacher は 先生用せってい(AppUI.config)の 操作子。子どもの 操作ではないので 押さない
+            // (押すと せっていURLへ 読みなおしが 走り、検査が とちゅうで 切れる)
+            if (el.closest('[data-teacher]')) return;
             if (el.disabled) return;
             const r = el.getBoundingClientRect();
             if (r.width < 4 || r.height < 4) return;
@@ -258,26 +262,75 @@ def check(page, path: Path) -> Result:
     return r
 
 
-def main(argv):
-    targets = [Path(a) for a in argv] or sorted(Path("apps").glob("g5_*.html"))
-    ok_all = True
+def _rel(t):
+    p = Path(t).resolve()
+    try:
+        return p.relative_to(ROOT)
+    except ValueError:
+        return Path(t)
+
+
+def run_chunk(args):
+    """1つの プロセスで いくつかの アプリを 順に 検査する(並列実行の 1単位)。"""
+    base, targets, images = args
+    global BASE
+    BASE = base
+    out = []
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=CHROME)
+        browser = pwkit.launch(p)
         for t in targets:
-            ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+            # service worker が いると route が きかないので 止める
+            ctx = browser.new_context(viewport={"width": 1280, "height": 800},
+                                      service_workers="block")
             ctx.add_init_script(PROBE)
-            # 絵カード画像は外部。サンドボックスからは届かないので落とす
-            ctx.route("**/PictureDictionary/**", lambda route: route.abort())
+            # 絵カード画像は外部。既定では 落とす(CI と同じ 条件)
+            pwkit.route_images(ctx, images)
             page = ctx.new_page()
             try:
-                res = check(page, t)
+                res = check(page, Path(t))
             except Exception as e:
-                res = Result(t.name)
+                res = Result(Path(t).name)
                 res.add(False, "検査が最後まで走った", str(e)[:160])
-            ok_all &= res.report()
+            out.append((t, res.name, res.checks))
             ctx.close()
         browser.close()
-    print("\n" + ("すべて合格" if ok_all else "不合格あり"))
+    return out
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="アプリ改修の受け入れ検査(13項目)")
+    ap.add_argument("files", nargs="*", help="検査する HTML(なければ apps/*.html 全部)")
+    ap.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1),
+                    help="同時に 走らせる ブラウザの数")
+    ap.add_argument("-q", "--quiet", action="store_true", help="合格した項目は 表示しない")
+    ap.add_argument("--images", choices=["abort", "local"], default="abort",
+                    help="絵カード画像: abort=落とす(既定) / local=PictureDictionary のローカル画像")
+    a = ap.parse_args(argv)
+
+    targets = [str(_rel(f)) for f in a.files] or \
+        [str(p.relative_to(ROOT)) for p in sorted((ROOT / "apps").glob("*.html"))]
+    base = pwkit.ensure_server()
+    t0 = time.time()
+    jobs = max(1, min(a.jobs, len(targets)))
+    chunks = [(base, targets[i::jobs], a.images) for i in range(jobs)]
+    if jobs == 1:
+        results = run_chunk(chunks[0])
+    else:
+        with mp.get_context("spawn").Pool(jobs) as pool:
+            results = [r for part in pool.map(run_chunk, chunks) for r in part]
+    order = {t: i for i, t in enumerate(targets)}
+    results.sort(key=lambda r: order[r[0]])
+
+    ok_all = True
+    n_ok = 0
+    for _, name, checks in results:
+        r = Result(name)
+        r.checks = checks
+        good = r.report(verbose=not a.quiet)
+        ok_all &= good
+        n_ok += good
+    print(f"\n{n_ok}/{len(results)} 本 合格  ({time.time() - t0:.0f}秒)")
+    print("すべて合格" if ok_all else "不合格あり")
     return 0 if ok_all else 1
 
 

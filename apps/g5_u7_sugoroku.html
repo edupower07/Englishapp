@@ -17,17 +17,6 @@ body{
   font-family:'M PLUS Rounded 1c',sans-serif;background:var(--bg);color:var(--ink);
   min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none;
 }
-header{
-  background:rgba(255,255,255,.95);padding:8px 16px;display:flex;justify-content:space-between;align-items:center;
-  box-shadow:0 4px 15px rgba(0,0,0,.05);position:sticky;top:0;z-index:50;gap:8px;flex-wrap:wrap;
-}
-header h1{font-size:1.02rem;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header h1 .u{font-size:.7rem;color:#fff;background:var(--primary);padding:2px 10px;border-radius:50px}
-.nav-btn{
-  background:#636e72;color:#fff;border:none;padding:8px 16px;border-radius:50px;font-weight:700;cursor:pointer;
-  font-family:inherit;font-size:.8rem;box-shadow:var(--shadow);transition:.2s;min-height:44px;
-}
-.nav-btn:hover{background:var(--primary);transform:translateY(-2px)}
 main{max-width:980px;margin:0 auto;padding:16px 16px 60px}
 .step-title{text-align:center;margin:14px 0 4px;font-size:1.25rem;font-weight:800}
 .step-sub{text-align:center;color:var(--sub);font-weight:700;font-size:.85rem;margin-bottom:12px}
@@ -113,6 +102,7 @@ main{max-width:980px;margin:0 auto;padding:16px 16px 60px}
   background:#fff;border-radius:22px;box-shadow:var(--shadow-hover);border:5px solid var(--green);padding:20px;text-align:center;
 }
 .intro-card .ie{font-size:3rem}
+.intro-card .ie .art{max-width:220px;margin:0 auto 6px}
 .intro-line{font-size:1.1rem;font-weight:800;padding:6px 10px;border-radius:10px;cursor:pointer;margin-top:4px}
 .intro-line:hover{background:#effdf7}
 .hidden{display:none!important}
@@ -122,11 +112,11 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
 <body>
 
 
-<header>
-  <h1>🎲 季節と行事すごろく <span class="u">5年生 季節と行事</span></h1>
-  <div style="display:flex;gap:8px">
-    <button class="nav-btn" id="btn-home">モードせんたく</button>
-    <a class="nav-btn" href="../index.html" style="background:#b2bec3;color:#2d3436;display:inline-flex;align-items:center">ポータルへ</a>
+<header class="app-header">
+  <h1>🎲 季節と行事すごろく <span class="app-unit-badge">5年 季節と行事</span></h1>
+  <div class="app-header-actions">
+    <button type="button" class="app-nav-btn" id="btn-home">モードせんたく</button>
+    <a class="app-nav-btn" href="../index.html">ポータルへ</a>
   </div>
 </header>
 
@@ -186,6 +176,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
         <div class="ie">🗾</div>
         <div style="font-weight:800;color:var(--sub)">行事をえらんでね</div>
       </div>
+      <!-- じぶんの声で 紹介を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-intro" class="hidden" style="margin-top:12px"></div>
     </div>
   </section>
 
@@ -196,7 +188,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
 <script src="../shared/app-ui.js"></script>
 <script>
 // ============================================================
-// データ(教師向け:ここを書きかえると内容を変更できます)
+// データ(教師向け:行事と「すること」の リストは ヘッダの「⚙️ 先生用」から かえて、
+// URL と QR で くばれます。季節(SEASONS)は ここを 書きかえてください)
 // ============================================================
 const SEASONS = {
   spring:{ en:"spring", img:"spring.jpg", emoji:"🌸" },
@@ -204,25 +197,42 @@ const SEASONS = {
   fall:  { en:"fall",   img:"fall.jpg",   emoji:"🍁" },
   winter:{ en:"winter", img:"winter.jpg", emoji:"⛄" },
 };
-const EVENTS = [
-  { en:"the Doll Festival",    season:"spring", img:"the Doll Festival.jpg",    emoji:"🎎", act:{ en:"eat hina-arare" } },
-  { en:"the Star Festival",    season:"summer", img:"the Star Festival.jpg",    emoji:"🎋", act:{ en:"make wishes" } },
-  { en:"a fireworks festival", season:"summer", img:"a fireworks festival.jpg", emoji:"🎆", act:{ en:"enjoy fireworks" } },
-  { en:"a summer festival",    season:"summer", img:"a summer festival.jpg",    emoji:"🏮", act:{ en:"wear yukata" } },
-  { en:"Halloween",            season:"fall",   img:null,                        emoji:"🎃", act:{ en:"enjoy costumes" } },
-  { en:"New Year's Day",       season:"winter", img:"oshogatsu.jpg",             emoji:"🎍", act:{ en:"eat ozoni" } },
-  { en:"Setsubun",             season:"winter", img:"setsubun.jpg",              emoji:"👹", act:{ en:"throw beans" } },
-  { en:"a snow festival",      season:"winter", img:"a snow festival.jpg",       emoji:"🏔️", act:{ en:"see snow statues" } },
-  { en:"Christmas",            season:"winter", img:null,                        emoji:"🎄", act:{ en:"eat cake" } },
-];
-const ACTIVITIES = [
+const CFG = AppUI.config({
+  id: "g5_u7_sugoroku",
+  title: "季節と行事すごろく",
+  lists: {
+    /* season は spring / summer / fall / winter。act は その行事で すること(We ~.) */
+    event: {
+      label: "行事", min: 3, max: 16,
+      fields: { season: "季節(spring / summer / fall / winter)", act: "その行事で すること(We ~.)" },
+      derive: () => ({ season: "spring", act: "have fun" }),
+      items: [
+  { en:"the Doll Festival",    season:"spring", img:"the Doll Festival.jpg",    emoji:"🎎", act:"eat hina-arare" },
+  { en:"the Star Festival",    season:"summer", img:"the Star Festival.jpg",    emoji:"🎋", act:"make wishes" },
+  { en:"a fireworks festival", season:"summer", img:"a fireworks festival.jpg", emoji:"🎆", act:"enjoy fireworks" },
+  { en:"a summer festival",    season:"summer", img:"a summer festival.jpg",    emoji:"🏮", act:"wear yukata" },
+  { en:"Halloween",            season:"fall",   img:"Halloween.jpg",            emoji:"🎃", act:"enjoy costumes" },
+  { en:"New Year's Day",       season:"winter", img:"oshogatsu.jpg",             emoji:"🎍", act:"eat ozoni" },
+  { en:"Setsubun",             season:"winter", img:"setsubun.jpg",              emoji:"👹", act:"throw beans" },
+  { en:"a snow festival",      season:"winter", img:"a snow festival.jpg",       emoji:"🏔️", act:"see snow statues" },
+  { en:"Christmas",            season:"winter", img:"Christmas.jpg",            emoji:"🎄", act:"eat cake" },
+    ]},
+    activity: { label: "ほかに すること(We ~.)", min: 1, max: 12, base: ["en"], items: [
   { en:"eat special food" },
   { en:"wear kimono" },
   { en:"enjoy games" },
   { en:"make wishes" },
   { en:"see fireworks" },
   { en:"visit shrines" },
-];
+    ]}
+  }
+});
+/* 季節が 4つの どれでもないときは spring に、することが 空なら have fun に そろえる */
+const EVENTS = CFG.list("event").map(e => Object.assign(e, {
+  season: SEASONS[String(e.season || "").trim().toLowerCase()] ? String(e.season).trim().toLowerCase() : "spring",
+  act: { en: String(e.act || "").trim() || "have fun" }
+}));
+const ACTIVITIES = CFG.list("activity").map(a => ({ en: a.en }));
 const PIECES = ["🔴","🔵","🟡","🟢"];
 const PNAMES = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4"];
 
@@ -363,7 +373,7 @@ function showTask(cell){
     const e = cell.event;
     const s = SEASONS[e.season];
     html = `<span class="te">${e.emoji}</span>
-      <span class="tt">「${e.ja}」を英語で紹介しよう<br><span class="en" data-t="We have ${e.en} in ${s.en}.">🔊 We have ${e.en} in ${s.en}.</span></span>
+      <span class="tt">この行事を英語で紹介しよう<br><span class="en" data-t="We have ${e.en} in ${s.en}.">🔊 We have ${e.en} in ${s.en}.</span></span>
       <div class="task-btns">
         <button class="t-ok" id="t-ok">言えた!+1pt</button>
         <button class="t-pass" id="t-next">パス</button>
@@ -395,6 +405,7 @@ function nextTurn(){
 let selEvent = null, selAct = null;
 function buildIntro(){
   selEvent = null; selAct = null;
+  $("rec-intro").classList.add("hidden");
   $("event-row").innerHTML = EVENTS.map((e,i) =>
     `<button class="sel-chip" data-i="${i}">${e.emoji} ${e.en}</button>`).join("");
   $("act-row").innerHTML = "";
@@ -428,14 +439,19 @@ function introLines(){
 }
 function renderIntroCard(){
   if(!selEvent) return;
-  $("intro-card").innerHTML = `<div class="ie">${selEvent.emoji}</div>` +
+  $("intro-card").innerHTML = `<div class="ie"></div>` +
     introLines().map((t,i) => `<div class="intro-line" data-i="${i}">🔊 ${t}</div>`).join("");
+  /* 行事の 絵カード(まだ ない 絵は 絵文字に なる) */
+  $("intro-card").querySelector(".ie").appendChild(art(selEvent.img, selEvent.emoji));
+  $("rec-intro").classList.remove("hidden");
   /* できあがっても 読み上げない。まず 子どもが 自分の口で 言う */
 }
 $("intro-card").addEventListener("click", e => {
   const el = e.target.closest(".intro-line"); if(!el || !selEvent) return;
   sfx("tap"); say(introLines()[+el.dataset.i]);
 });
+/* じぶんの声で 紹介を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-intro", { model: () => selEvent ? introLines() : [] });
 
 // ============================================================
 // ナビゲーション
@@ -449,37 +465,17 @@ $("btn-home").addEventListener("click", () => { speechSynthesis.cancel(); $("btn
 show("scr-mode");
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3>
-    <p>季節・行事のことばで遊ぶすごろくと、行事紹介カードづくりのアプリです。</p><h4>あそびかた</h4><ol><li>「すごろくであそぶ」:とまったマスのことばを、こえに出して言おう</li><li>「行事紹介カードをつくる」:すきな行事をえらんで、紹介カードをつくろう</li><li>できたカードで、その行事のすきなところを伝えてみよう</li></ol><div class="ah-tip">💡 先生向け:すごろくは2〜4人で。とまったマスのことばを言えたら進める、などルールを足しても楽しめます。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>季節・行事のことばで遊ぶすごろくと、行事紹介カードづくりのアプリです。</p>' +
+  '<h4>あそびかた</h4><ol><li>「すごろくであそぶ」:人数をえらんで、とまったマスのお題を、こえに出して言おう(🔊 は 言えたか たしかめたい ときだけ)</li><li>「行事紹介カードをつくる」:すきな行事をえらんで、紹介カードをつくろう</li><li>できたカードで、その行事のすきなところを伝えてみよう。🎙 ろくおん で じぶんの声と お手本を 聞きくらべられる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ol>' +
+  '<div class="ah-tip">💡 先生向け:すごろくは2〜4人で。とまったマスのことばを言えたら進める、などルールを足しても楽しめます。アプリは <b>かってに 読み上げません</b>。<br>ヘッダの「⚙️ 先生用」で 行事(季節・すること)と ほかに することの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
 </body>
 </html>
