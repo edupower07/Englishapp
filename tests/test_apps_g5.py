@@ -881,3 +881,136 @@ def _(t):
     g5u6_pick(t, "a crepe")
     t.expect_text("#order-total", "220 / 500 yen")
     t.check_390()
+
+
+
+# ================================================================
+# 5年 季節と行事すごろく
+# ================================================================
+def g5u7_roll(t, n):
+    """つぎの サイコロを n に して ふる"""
+    t.js("(n) => { window.__realRandom = window.__realRandom || Math.random; Math.random = () => (n - 1) / 6 + 0.01; }", n)
+    t.click("#btn-dice", wait=750)
+    t.js("() => { if(window.__realRandom) Math.random = window.__realRandom; }")
+
+
+@scenario("g5_u7: すごろく(2人)→行事紹介カード")
+def _(t):
+    t.open("apps/g5_u7_sugoroku.html")
+    t.expect_no_speech("起動")
+    t.ok(t.js("() => document.querySelector('.pl-btn[data-n=\"2\"]').classList.contains('on')"), "はじめは 2人")
+    t.click(".mode-card[data-mode=game]")
+    t.eq(t.count("#board .cell"), 20, "20マス")
+    t.eq(t.count("#scores .score-chip"), 2, "2人")
+    t.expect_text("#turn-who", "プレイヤー1")
+    g5u7_roll(t, 3)                                   # P1 → 3(行事)
+    t.eq(t.js("() => pos"), [3, 0], "コマ")
+    t.expect_text("#task-box", "We have the Doll Festival in spring.")
+    t.expect_no_speech("マスに とまる")
+    t.click_say("#task-box .en", expect="We have the Doll Festival in spring.")
+    t.click("#t-ok")
+    t.expect_text("#turn-who", "プレイヤー2")
+    t.expect_text("#game-msg", "プレイヤー2")
+    g5u7_roll(t, 5)                                   # P2 → 5(ラッキー)
+    t.expect_text("#task-box", "ラッキー")
+    t.click("#t-next")
+    g5u7_roll(t, 1)                                   # P1 → 4(季節 spring)
+    t.click_say("#task-box .en", expect="What season do you like? I like spring.")
+    t.click("#t-next")                                # パス
+    g5u7_roll(t, 6)                                   # P2 → 11(winter)
+    t.expect_text("#task-box", "I like winter.")
+    t.click("#t-ok")
+    g5u7_roll(t, 6)                                   # P1 → 10(ラッキー)
+    t.click("#t-next")
+    g5u7_roll(t, 6)                                   # P2 → 17(summer)
+    t.expect_text("#task-box", "I like summer.")
+    t.click("#t-next")
+    g5u7_roll(t, 6)                                   # P1 → 16(spring)
+    t.click("#t-ok")
+    t.eq(t.js("() => pts"), [3, 2], "ポイント")
+    t.check_390()
+    g5u7_roll(t, 4)                                   # P2 → ゴール
+    t.eq(t.js("() => pos"), [16, 19], "ゴール")
+    t.eq(t.js("() => pts"), [3, 5], "ゴールで +3")
+    t.expect_text("#task-box", "ゴール")
+    t.expect_text("#turn-who", "ゲームしゅうりょう")
+    t.ok(t.js("() => document.getElementById('btn-dice').disabled"), "おわっても ふれる")
+    t.expect_no_speech("ゲーム")
+    t.click("#btn-restart-game")
+    t.eq(t.js("() => pos"), [0, 0], "もういちど")
+    t.click("#btn-home")
+    t.click(".pl-btn[data-n='4']")
+    t.click(".mode-card[data-mode=game]")
+    t.eq(t.count("#scores .score-chip"), 4, "4人")
+    t.click("#btn-home")
+
+    t.click(".mode-card[data-mode=intro]")
+    t.eq(t.count("#event-row .sel-chip"), 9, "行事")
+    t.page.locator("#event-row .sel-chip", has_text="Setsubun").click()
+    t.wait(100)
+    lines = t.js("() => [...document.querySelectorAll('#intro-card .intro-line')].map(e => e.textContent.replace('🔊', '').trim())")
+    t.eq(lines, ["Welcome to Japan!", "We have Setsubun in winter.", "We throw beans.", "It's fun!"], "紹介文")
+    t.eq(t.count("#act-row .sel-chip"), 7, "すること")
+    t.page.locator("#act-row .sel-chip", has_text="visit shrines").click()
+    t.wait(100)
+    t.expect_text("#intro-card", "We visit shrines.")
+    t.expect_no_speech("紹介カード")
+    t.click_say("#intro-card .intro-line", nth=1, expect="We have Setsubun in winter.")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+
+@scenario("g5_u7: 新部品(キットのヘッダ・ろくおん・先生用せってい・黒板・使い方・行事の絵)", mic=True)
+def _(t):
+    import pwkit
+    t.open("apps/g5_u7_sugoroku.html")
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.eq(t.count("header.app-header .app-header-actions #btn-app-help"), 1, "❓ 使い方 ボタン")
+    board_and_help(t, "#btn-app-help", must=("先生用", "ろくおん"))
+    # 行事マスの お題に undefined が 出ない
+    t.click(".mode-card[data-mode=game]")
+    g5u7_roll(t, 3)
+    t.ok("undefined" not in t.text("#task-box"), "お題に undefined")
+    t.expect_text("#task-box", "この行事を英語で紹介しよう")
+    t.click("#btn-home")
+    # 行事紹介: 絵カード(Halloween.jpg は まだ ないうちは 絵文字)
+    t.click(".mode-card[data-mode=intro]")
+    t.ok(not t.visible("#rec-intro .app-rec"), "行事を えらぶ前に ろくおん")
+    t.page.locator("#event-row .sel-chip", has_text="Halloween").click()
+    t.wait(500)
+    has_img = pwkit.has_local_images() and (pwkit.PD_IMAGES / "Halloween.jpg").is_file()
+    if has_img:
+        t.ok(t.js("() => { const i = document.querySelector('#intro-card .ie img'); return !!i && /Halloween\\.jpg/.test(i.src) && i.naturalWidth > 0; }"), "Halloween.jpg が 出ない")
+    else:
+        t.expect_text("#intro-card .ie .app-card-emoji", "🎃")
+    t.page.locator("#event-row .sel-chip", has_text="Christmas").click()
+    t.wait(500)
+    if not (pwkit.has_local_images() and (pwkit.PD_IMAGES / "Christmas.jpg").is_file()):
+        t.expect_text("#intro-card .ie .app-card-emoji", "🎄")
+    t.page.locator("#event-row .sel-chip", has_text="Setsubun").click()
+    t.wait(500)
+    if pwkit.has_local_images():
+        t.ok(t.js("() => { const i = document.querySelector('#intro-card .ie img'); return !!i && i.naturalWidth > 0; }"), "setsubun.jpg が 出ない")
+    log = rec_roundtrip(t, "#rec-intro", n_model=4)
+    t.eq(log, ["Welcome to Japan!", "We have Setsubun in winter.", "We throw beans.", "It's fun!"], "お手本")
+    t.expect_no_speech("新部品")
+    t.check_390()
+    # 先生用せってい
+    cfg_open(t, "apps/g5_u7_sugoroku.html", "g5_u7_sugoroku", {
+        "event": [["Setsubun"], ["Children's Day", "", "🎏", "Spring", "fly koinobori"], ["Sports Day", "", "🏃", "autumn", ""]],
+        "activity": [["sing songs"]]})
+    t.click(".mode-card[data-mode=intro]")
+    t.eq(t.count("#event-row .sel-chip"), 3, "行事の リスト")
+    t.page.locator("#event-row .sel-chip", has_text="Children's Day").click()
+    t.wait(100)
+    t.eq(t.js("() => [...document.querySelectorAll('#act-row .sel-chip')].map(e => e.textContent)"), ["fly koinobori", "sing songs"], "すること")
+    t.expect_text("#intro-card", "We have Children's Day in spring.")
+    t.page.locator("#event-row .sel-chip", has_text="Sports Day").click()
+    t.wait(100)
+    t.expect_text("#intro-card", "We have Sports Day in spring.")   # 季節が へんなら spring
+    t.expect_text("#intro-card", "We have fun.")
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=game]")
+    t.eq(t.js("() => BOARD.filter(c => c.type === 'event').map(c => c.event.en)"),
+         ["Setsubun", "Children's Day", "Sports Day", "Setsubun", "Children's Day"], "すごろくの 行事マス")
