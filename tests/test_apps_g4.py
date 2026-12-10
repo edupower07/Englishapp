@@ -693,3 +693,173 @@ def _(t):
         t.ok(o["color"] in (None, "white"), f"お題の 色: {o}")
         t.click("#btn-neworder")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 6 小文字
+# ================================================================
+def u6_memory_solo(t):
+    st = lambda: t.js("() => window.__u6State()")  # noqa: E731
+    t.click("#mode-memory")
+    t.click('#mem-player-row .u6-toggle[data-p="1"]')
+    t.click("#btn-mem-start")
+    t.eq(t.count("#mem-grid .mcard"), 12, "6ペア")
+    t.wait(300)
+    # グリッドが 画面に おさまる(カードが 横に はみ出さない)
+    over = t.js("""() => { const g = document.getElementById('mem-grid'), r = g.getBoundingClientRect();
+        return [...g.children].some(c => c.getBoundingClientRect().right > r.right + 2); }""")
+    t.ok(not over, "カードが グリッドから はみ出す")
+    keys = t.js("() => [...document.querySelectorAll('#mem-grid .mcard')].map(c => c.dataset.key)")
+    first = keys[0]
+    j = keys.index(first, 1)
+    t.click("#mem-grid .mcard", nth=0)
+    t.ok(first in t.text("#mem-say-words").lower(), "めくった 文字が 出ない")
+    t.click_say("#mem-say-words .u6-say-chip", nth=0, expect=first)
+    t.click_say("#mem-grid .mcard.flipped .mcard-say", expect=first)
+    t.click("#mem-grid .mcard", nth=j, wait=900)
+    t.eq(st()["mem"]["matchedPairs"], 1, "ペアが そろう")
+    done = {0, j}
+    for i, k in enumerate(keys):
+        if i in done:
+            continue
+        m = next(x for x in range(len(keys)) if x != i and keys[x] == k)
+        done |= {i, m}
+        t.click("#mem-grid .mcard", nth=i, wait=60)
+        t.click("#mem-grid .mcard", nth=m, wait=700)
+    t.page.wait_for_function("() => window.__u6State().screen === 'mem-result'", timeout=5000)
+    t.expect_text("#mem-result-box", "ぜんぶ そろったね")
+    t.js("() => AppUI.hideCelebrate()")
+
+
+@scenario("g4_u6: 神経衰弱→まぎらわしい文字→タイピング→名前", height=900)
+def _(t):
+    t.open("apps/g4_u6_lowercase.html")
+    st = lambda: t.js("() => window.__u6State()")  # noqa: E731
+    t.expect_no_speech("起動")
+    u6_memory_solo(t)
+    # 2人: まちがえると こうたい
+    t.click("#btn-mem-setup2")
+    t.click('#mem-player-row .u6-toggle[data-p="2"]')
+    t.click("#btn-mem-start")
+    keys = t.js("() => [...document.querySelectorAll('#mem-grid .mcard')].map(c => c.dataset.key)")
+    other = next(i for i in range(1, len(keys)) if keys[i] != keys[0])
+    t.click("#mem-grid .mcard", nth=0, wait=60)
+    t.click("#mem-grid .mcard", nth=other, wait=1200)
+    t.eq(st()["mem"]["turn"], 1, "こうたい")
+    t.expect_text("#mem-turn-text", "プレイヤー2")
+    t.expect_no_speech("神経衰弱")
+    t.check_390()
+
+    # まぎらわしい文字 8もん(1もんめは まちがえる)
+    t.click("#btn-home")
+    t.click("#mode-conf")
+    t.click('#conf-size-row .u6-toggle[data-n="8"]')
+    t.click("#btn-conf-start")
+    for q in range(8):
+        t.page.wait_for_function(f"() => window.__u6State().conf.idx === {q}", timeout=3000)
+        t.wait(80)
+        letter = t.js("() => { const e = document.querySelector('#conf-target .u6-conf-letter'); return e ? e.textContent.toLowerCase() : null; }")
+        if letter is None:
+            log = t.click_say("#conf-target")
+            letter = log[-1]
+        if q == 0:
+            t.page.locator("#conf-opts .u6-conf-opt").filter(has_not_text=letter).first.click()
+            t.eq(st()["conf"]["mistakes"], 1, "おてつき")
+        t.click(f'#conf-opts .u6-conf-opt[data-letter="{letter}"]', wait=60)
+    t.page.wait_for_function("() => window.__u6State().screen === 'conf-result'", timeout=3000)
+    t.eq(st()["conf"]["maxCombo"], 8, "コンボ")
+    t.expect_text("#conf-result-box", "8もん クリア")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#btn-conf-setup2")
+    t.expect_text("#conf-best-hint", "さいこうコンボ: 8")
+
+    # タイピング 10もん(画面の キー と 実物の キー)
+    t.click("#btn-home")
+    t.click("#mode-type")
+    t.click('#type-size-row .u6-toggle[data-n="10"]')
+    t.click("#btn-type-start")
+    for q in range(10):
+        letter = t.text("#type-letter")
+        if q == 0:
+            t.click_say("#type-say", expect=letter)
+            wrong = "a" if letter != "a" else "b"
+            t.click(f'#type-kbd .u6-key[data-k="{wrong}"]')
+        if q % 2:
+            t.page.keyboard.press(letter)
+        else:
+            t.click(f'#type-kbd .u6-key[data-k="{letter}"]', wait=60)
+    t.page.wait_for_function("() => window.__u6State().screen === 'type-result'", timeout=3000)
+    t.eq(st()["type"]["miss"], 1, "ミス")
+    t.js("() => AppUI.hideCelebrate()")
+
+    # 名前
+    t.click("#btn-home")
+    t.click("#mode-name")
+    t.click("#btn-name-done")
+    t.expect_text("#name-msg", "ならべてから")
+    for L in "kneta":
+        t.click(f'#name-pal .u6-ptile[data-letter="{L}"]', wait=40)
+    t.page.keyboard.press("x")
+    t.page.keyboard.press("Backspace")
+    # e と n を 入れかえ(k n e t a → k e n t a)
+    t.click("#name-slots .u6-ntile", nth=1)
+    t.click("#name-slots .u6-ntile", nth=2)
+    t.eq(st()["name"]["letters"], list("kenta"), "入れかえ")
+    t.click_say('#name-pal .u6-ptile[data-letter="q"] .u6-ptile-say', expect="q")
+    t.eq(st()["name"]["letters"], list("kenta"), "🔊 で 文字が ふえる")
+    t.expect_no_speech("名前")
+    t.click_say("#btn-name-hear", expect="k, e, n, t, a")
+    t.click("#btn-name-done")
+    t.eq(st()["screen"], "name-done", "できあがり")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click_say("#btn-name-done-hear", expect="k, e, n, t, a")
+    t.check_390()
+    t.click("#btn-name-to-saved")
+    t.eq(t.js("() => document.querySelector('#name-saved-grid .u6-nameplate').textContent"), "kenta", "きろく")
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u6: 新部品(ろくおん・黒板・使い方)", mic=True, height=900)
+def _(t):
+    t.open("apps/g4_u6_lowercase.html")
+    help_and_board(t)
+    u6_memory_solo(t)          # 黒板モードでも カードが グリッドに おさまる
+    t.click("#btn-home")
+    t.click(".app-board-btn")
+    t.click("#mode-name")
+    for L in "aya":
+        t.click(f'#name-pal .u6-ptile[data-letter="{L}"]', wait=40)
+    t.click("#btn-name-done")
+    t.js("() => AppUI.hideCelebrate()")
+    rec_roundtrip(t, "#rec-name")
+    log = t.click_say("#rec-name .app-rec-model")
+    t.eq(log, ["a, y, a"], "お手本")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u6: 先生用せってい(まぎらわしい文字の グループ)")
+def _(t):
+    t.open("apps/g4_u6_lowercase.html")
+    st = lambda: t.js("() => window.__u6State()")  # noqa: E731
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u6_lowercase', l:{
+        groups:[ ['g q y'], ['x'], ['C, c'] ] } })""")
+    t.open("apps/g4_u6_lowercase.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-conf")
+    t.click('#conf-size-row .u6-toggle[data-n="8"]')
+    t.click("#btn-conf-start")
+    for q in range(8):
+        t.page.wait_for_function(f"() => window.__u6State().conf.idx === {q}", timeout=3000)
+        t.wait(80)
+        letter = t.js("() => { const e = document.querySelector('#conf-target .u6-conf-letter'); return e ? e.textContent.toLowerCase() : null; }")
+        if letter is None:
+            letter = t.click_say("#conf-target")[-1]
+        t.ok(letter in ("g", "q", "y"), f"先生の グループに ない 文字: {letter}")
+        opts = t.js("() => [...document.querySelectorAll('#conf-opts .u6-conf-opt')].map(b => b.dataset.letter)")
+        t.ok({"g", "q", "y"} <= set(opts), f"グループの 文字が 選択肢に ない: {opts}")
+        t.click(f'#conf-opts .u6-conf-opt[data-letter="{letter}"]', wait=60)
+    t.page.wait_for_function("() => window.__u6State().screen === 'conf-result'", timeout=3000)
+    t.eq(st()["conf"]["mistakes"], 0, "おてつき")
+    t.js("() => AppUI.hideCelebrate()")
+    t.expect_no_speech("最後")

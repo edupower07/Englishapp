@@ -440,7 +440,7 @@ footer{ text-align:center; padding:6px; color:#b2bec3; font-size:.7rem; font-wei
       </div>
       <div class="u6-type-target" id="type-target">
         <span class="u6-type-letter" id="type-letter">a</span>
-        <button type="button" class="u6-type-say" id="type-say" aria-label="文字の名前を聞く">🔊</button>
+        <button type="button" class="u6-type-say" id="type-say" data-say aria-label="文字の名前を聞く">🔊</button>
       </div>
       <p class="u6-conf-sub">この文字を タイプしよう</p>
       <div class="u6-kbd" id="type-kbd"></div>
@@ -471,7 +471,7 @@ footer{ text-align:center; padding:6px; color:#b2bec3; font-size:.7rem; font-wei
         <div class="app-btn-row" style="margin-top:10px">
           <button type="button" class="app-big-btn sm outline" id="btn-name-undo">↩️ 1文字もどす</button>
           <button type="button" class="app-big-btn sm gray" id="btn-name-clear">ぜんぶ けす</button>
-          <button type="button" class="app-big-btn sm blue" id="btn-name-hear">🔊 なまえを聞く</button>
+          <button type="button" class="app-big-btn sm blue" id="btn-name-hear" data-say>🔊 なまえを聞く</button>
         </div>
       </div>
 
@@ -495,8 +495,10 @@ footer{ text-align:center; padding:6px; color:#b2bec3; font-size:.7rem; font-wei
       <p class="u6-sub">じぶんの声で 名前を 言ってみよう!</p>
       <div class="u6-nameplate" id="name-done-plate"></div>
       <div class="app-btn-row" style="margin-top:16px">
-        <button type="button" class="app-big-btn sm blue" id="btn-name-done-hear">🔊 スペルを聞く</button>
+        <button type="button" class="app-big-btn sm blue" id="btn-name-done-hear" data-say>🔊 スペルを聞く</button>
       </div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-name"></div>
       <div class="app-btn-row" style="margin-top:12px">
         <button type="button" class="app-big-btn sm outline" id="btn-name-edit">✏️ つづきをつくる</button>
         <button type="button" class="app-big-btn sm green" id="btn-name-again">🆕 あたらしくつくる</button>
@@ -545,18 +547,37 @@ function pick(a){ if(window.AppUI && AppUI.pick) return AppUI.pick(a); return a[
 function debounce(fn, ms){ var t=null; return function(){ var args=arguments, ctx=this; clearTimeout(t); t=setTimeout(function(){ fn.apply(ctx,args); }, ms); }; }
 
 /* ============================================================
-   1. データ(教師向け: ここを書きかえると内容を変更できます)
+   1. データ(教師向け: まぎらわしい文字の グループは フッタの「⚙️ 先生用」から
+      かえて、URL と QR で くばれます。1行に 1グループ、文字を スペースで くぎる)
    ============================================================ */
 var ALL_LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
-// まちがえやすい文字グループ(まぎらわしい文字チャレンジ・神経衰弱で使用)
-var CONFUSABLE_GROUPS = [
-  ["b","d","p","q"],   // 鏡文字(向きの まちがい)
-  ["n","h","m"],        // 突起の数の まちがい
-  ["i","l","j"],         // たてぼう系
-  ["u","v","w"],          // 曲線系
-  ["a","o","e"],           // 丸文字系
-  ["f","t"]                 // たてぼう+よこぼう
-];
+// まちがえやすい文字グループ(まぎらわしい文字チャレンジで使用)
+var CFG = AppUI.config({
+  id: 'g4_u6_lowercase',
+  title: '小文字タイピング&神経衰弱',
+  lists: {
+    groups: {
+      label: 'まぎらわしい文字の グループ(b d p q のように スペースで くぎる)', min: 1, max: 12, base: ['en'],
+      items: [
+        { en:'b d p q' },   // 鏡文字(向きの まちがい)
+        { en:'n h m' },     // 突起の数の まちがい
+        { en:'i l j' },     // たてぼう系
+        { en:'u v w' },     // 曲線系
+        { en:'a o e' },     // 丸文字系
+        { en:'f t' }        // たてぼう+よこぼう
+      ]
+    }
+  }
+});
+/* 'b d p q' → ['b','d','p','q'](a〜z の 小文字だけ・同じ 文字は 1つ。2文字 未満の グループは つかわない) */
+function toGroup(g){
+  var out = [];
+  String(g.en).toLowerCase().replace(/[^a-z]/g, '').split('').forEach(function(c){ if(out.indexOf(c) < 0) out.push(c); });
+  return out;
+}
+function okGroup(g){ return g.length >= 2; }
+var CONFUSABLE_GROUPS = CFG.list('groups').map(toGroup).filter(okGroup);
+if(!CONFUSABLE_GROUPS.length) CONFUSABLE_GROUPS = CFG.defaults('groups').map(toGroup);
 var PLAYER_DEFS = [
   { icon:'🔴', label:'プレイヤー1', cls:'pink' },
   { icon:'🔵', label:'プレイヤー2', cls:'blue' },
@@ -643,6 +664,7 @@ function makeMemCard(w, uid){
   var sayBtn = document.createElement('button');
   sayBtn.type = 'button';
   sayBtn.className = 'mcard-say';
+  sayBtn.setAttribute('data-say', '');   /* 押すと 鳴る 操作子の 印(読むのは グリッドの click 処理) */
   sayBtn.setAttribute('aria-label', 'きく: ' + w.disp);
   sayBtn.textContent = '🔊';
   back.appendChild(letterEl);
@@ -664,7 +686,10 @@ function layoutMemGrid(){
   var gridEl = $('mem-grid');
   if(!gridEl || !gridEl.children.length) return;
   var rect = gridEl.getBoundingClientRect();
-  var w = rect.width, h = rect.height;
+  /* 黒板モード(CSS zoom)では rect が ズーム後の 大きさに なるので、CSS px に もどす */
+  var zoom = (gridEl.offsetWidth > 0) ? (rect.width / gridEl.offsetWidth) : 1;
+  if(!(zoom > 0)) zoom = 1;
+  var w = rect.width / zoom, h = rect.height / zoom;
   if(w <= 0 || h <= 0) return;
   var n = gridEl.children.length;
   var gap = 12;
@@ -1196,6 +1221,7 @@ function renderNamePalette(){
     var say = document.createElement('button');
     say.type = 'button';
     say.className = 'u6-ptile-say';
+    say.setAttribute('data-say', '');   /* 押すと 鳴る 操作子の 印(読むのは パレットの click 処理) */
     say.setAttribute('aria-label', L + ' を聞く');
     say.textContent = '🔊';
     t.appendChild(say);
@@ -1356,6 +1382,8 @@ $('btn-name-done-hear').addEventListener('click', function(){
   sfx('tap');
   say(nameState.letters.map(function(x){ return x.letter; }).join(', '));
 });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊 スペル)と 聞きくらべ */
+AppUI.recorder('#rec-name', { model: function(){ return nameState.letters.map(function(x){ return x.letter; }).join(', '); } });
 $('btn-name-edit').addEventListener('click', function(){ sfx('tap'); go('name-make'); });
 $('btn-name-again').addEventListener('click', function(){
   sfx('tap'); nameState.letters = []; nameState.selected = null; nameSavedThisRound = false;
@@ -1424,15 +1452,14 @@ var HELP_HTML =
   '<h4 style="margin:10px 0 4px;font-weight:800">✏️ 自分の名前をつくる</h4>' +
   '<ul><li>小文字カードを タップして 名前(ローマ字)を ならべよう</li>' +
   '<li>タイルを タップ→べつのタイルを タップで 入れかえ。✕で 1文字けせる</li>' +
-  '<li>アプリは 名前を 勝手に 読み上げません。できたら 自分の声で 言ってみよう</li></ul>' +
+  '<li>アプリは 名前を 勝手に 読み上げません。できたら 自分の声で 言ってみよう</li>' +
+  '<li>できあがりの 画面の 🎙 ろくおん で じぶんの声を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li></ul>' +
   '<h4 style="margin:10px 0 4px;font-weight:800">⌨️ タイピングれんしゅう</h4>' +
   '<ul><li>出てきた小文字を キーボード(画面 / 実物)で タイプしよう</li></ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:.85rem;line-height:1.8">' +
-  '💡 先生へ: アプリは 単語や名前を 自動では 読み上げません。🔊は 発音モデルの 確認用です。声に出すのは 子ども自身、が この教材の設計方針です。</div>';
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP_HTML, { title:'つかいかた' });
-});
+  '💡 先生へ: アプリは 単語や名前を 自動では 読み上げません。🔊は 発音モデルの 確認用です。声に出すのは 子ども自身、が この教材の設計方針です。' +
+  '<br>フッタの「⚙️ 先生用」で まぎらわしい文字の グループを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
+AppUI.setupHelp(HELP_HTML, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    9. テスト・デバッグ用フック(授業では使いません)
@@ -1449,6 +1476,7 @@ window.__u6State = function(){
 };
 
 go('mode');
+AppUI.boardMode();
 })();
 </script>
 
