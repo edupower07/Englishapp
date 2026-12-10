@@ -222,8 +222,10 @@ def _(t):
     if pwkit.has_local_images():
         t.page.wait_for_timeout(300)
         ok_img = t.js("() => ['beach','mountains','reading','shavedice'].map(id => { const c = document.querySelector('.chip[data-id=\"' + id + '\"]'); return !!(c && c.querySelector('img')); })")
-        t.eq(ok_img, [True, True, True, False], "reading は read.jpg の 絵。shaved ice は まだ 無いので 絵文字")
-    t.ok(t.js("() => !!document.querySelector('.chip[data-id=\"hiking\"] .cemoji')"), "hiking は 絵文字に おちる")
+        want = [True, True, True, (pwkit.PD_IMAGES / "shaved ice.jpg").exists()]
+        t.eq(ok_img, want, "画像が あれば 絵、無ければ 絵文字(shaved ice は 追加された 絵カード)")
+    if not (pwkit.has_local_images() and (pwkit.PD_IMAGES / "hiking.jpg").exists()):
+        t.ok(t.js("() => !!document.querySelector('.chip[data-id=\"hiking\"] .cemoji')"), "hiking は 絵文字に おちる")
     t.click('#chips-place .chip[data-id="museum"]')
     t.click('#chips-act .chip[data-id="reading"]')
     t.click('#chips-food .chip[data-id="noodles"]')
@@ -375,7 +377,10 @@ def _(t):
     t.wait(300)
     if pwkit.has_local_images():
         t.ok(t.js("() => !!document.querySelector('#pool .creature[data-id=grass] img')"), "grass は grass.jpg の 絵")
-    t.ok(t.js("() => !!document.querySelector('#pool .creature[data-id=plankton] .pemoji')"), "plankton は 絵文字に おちる")
+    if pwkit.has_local_images() and (pwkit.PD_IMAGES / "plankton.jpg").exists():
+        t.ok(t.js("() => !!document.querySelector('#pool .creature[data-id=plankton] img')"), "plankton は plankton.jpg の 絵")
+    else:
+        t.ok(t.js("() => !!document.querySelector('#pool .creature[data-id=plankton] .pemoji')"), "plankton は 絵文字に おちる")
     t.eq(t.js("() => cOf('plankton').img"), "plankton.jpg", "plankton の 指定")
     for cid in ["grass", "mouse", "owl"]:
         t.click(f'#pool .creature[data-id="{cid}"]')
@@ -515,8 +520,10 @@ def _(t):
     t.wait(300)
     if pwkit.has_local_images():
         t.ok(t.js("() => !!document.querySelector('#meal-pool .food[data-en=\"Kiwi fruit\"] img')"), "Kiwi fruit は 絵")
-    t.ok(t.js("() => !!document.querySelector('#meal-pool .food[data-en=\"Wheat\"] .femoji')"), "Wheat は 絵文字")
-    t.ok(t.js("() => !!document.querySelector('#meal-pool .food[data-en=\"Soybeans\"] .femoji')"), "Soybeans は 絵文字")
+    for en, f in [("Wheat", "wheat.jpg"), ("Soybeans", "soybeans.jpg")]:
+        have = pwkit.has_local_images() and (pwkit.PD_IMAGES / f).exists()
+        sel = 'img' if have else '.femoji'
+        t.ok(t.js(f"() => !!document.querySelector('#meal-pool .food[data-en=\"{en}\"] {sel}')"), f"{en} は {'絵' if have else '絵文字'}")
     t.click('#meal-pool .food[data-en="Beef"]')
     t.click('#meal-pool .food[data-en="Corn"]')
     t.click("#btn-meal-try")
