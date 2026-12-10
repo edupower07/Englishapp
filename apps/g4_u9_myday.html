@@ -278,7 +278,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
       <button type="button" class="m-arrow" id="btn-next" aria-label="つぎのページ">▶</button>
     </div>
     <div class="m-voicerow">
-      <button type="button" class="app-big-btn blue sm" id="btn-book-say">🔊 おてほん</button>
+      <button type="button" class="app-big-btn blue sm" id="btn-book-say" data-say>🔊 おてほん</button>
       <button type="button" class="app-big-btn pink sm" id="btn-book-rec">🎙 ろくおん</button>
       <button type="button" class="app-big-btn green sm app-hidden" id="btn-book-mine">▶ じぶんの声</button>
       <button type="button" class="app-big-btn gray sm app-hidden" id="btn-book-minedel">🚫 けす</button>
@@ -309,7 +309,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
     <div class="m-prev">
       <span class="m-prev-art" id="prev-art"></span>
       <span class="m-prev-txt" id="prev-txt">I get up.</span>
-      <button type="button" class="app-big-btn blue sm" id="prev-say">🔊 きく</button>
+      <button type="button" class="app-big-btn blue sm" id="prev-say" data-say>🔊 きく</button>
     </div>
 
     <div class="m-field">
@@ -351,7 +351,8 @@ function artEl(img, emoji){
 }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると カードを変更できます)
+   1. データ(先生向け: あさ・がっこう・よる の カードは フッタの「⚙️ 先生用」から
+      かえて、URL と QR で くばれます。「➕ もっと」(EXTRA)は ここを 書きかえてください)
    ------------------------------------------------------------
    en    : 英文(ピリオドまで)
    img   : Picture Dictionary の絵カードファイル名
@@ -359,7 +360,18 @@ function artEl(img, emoji){
    tod   : 🌅あさ / 🏫がっこう / 🌙よる(タブの ふりわけ)
    tails : この文に つけてよい そえことば(文法・いみの 両方で 安全なものだけ)
    ============================================================ */
-var CORE = [
+var TODS = ['🌅', '🏫', '🌙'];
+var CFG = AppUI.config({
+  id: 'g4_u9_myday',
+  title: 'まいにちのタイムライン日課',
+  lists: {
+    core: {
+      label: 'ことばの カード(🌅 あさ / 🏫 がっこう / 🌙 よる)', min: 2, max: 30,
+      fields: { tod: 'タブ(🌅 / 🏫 / 🌙 または あさ / がっこう / よる)',
+                tails: 'そえことば(every day,with my family のように「,」で くぎる)' },
+      /* 先生が 足した カード: タブが 空なら あさ、そえことばが 空なら every day */
+      derive: function(it){ return { tod: '🌅', tails: ['every day'] }; },
+      items: [
   { en:"I get up.",               img:"get up.jpg",               emoji:"⏰", tod:"🌅", tails:["every day"] },
   { en:"I wash my face.",         img:"wash my face.jpg",         emoji:"🧼", tod:"🌅", tails:["every day"] },
   { en:"I eat breakfast.",        img:"eat breakfast.jpg",        emoji:"🍞", tod:"🌅", tails:["with my family","every day"] },
@@ -373,7 +385,22 @@ var CORE = [
   { en:"I watch TV.",             img:"watch TV.jpg",             emoji:"📺", tod:"🌙", tails:["with my family","after dinner","every day"] },
   { en:"I take a bath.",          img:"take a bath.jpg",          emoji:"🛁", tod:"🌙", tails:["after dinner","every day"] },
   { en:"I go to bed.",            img:"go to bed.jpg",            emoji:"🌙", tod:"🌙", tails:["every day"] }
-];
+      ]
+    }
+  }
+});
+/* 先生用せってい の 値を ととのえる(タブは 3つの どれか、そえことばは 配列に) */
+function fixCore(c){
+  var t = String(c.tod || '').trim();
+  var words = { 'あさ':'🌅', 'がっこう':'🏫', 'よる':'🌙', morning:'🌅', school:'🏫', night:'🌙' };
+  c.tod = TODS.indexOf(t) >= 0 ? t : (words[t.toLowerCase()] || '🌅');
+  if(!Array.isArray(c.tails)){
+    c.tails = String(c.tails || '').split(/\s*[,、]\s*/).map(function(x){ return x.trim(); }).filter(Boolean);
+  }
+  if(!c.tails.length) c.tails = ['every day'];
+  return c;
+}
+var CORE = CFG.list('core').map(fixCore);
 
 /* 「➕ もっと」タブ — 4年生の ほかの たんげんの 絵カードからも えらべる */
 var EXTRA = [
@@ -601,7 +628,9 @@ function renderList(){
 
     var btns = document.createElement('div');
     btns.className = 'm-rowbtns';
-    btns.appendChild(mini('play', '🔊', 'おてほんを きく', function(){ sfx('tap'); say(s.text); }));
+    var playBtn = AppUI.sayButton(s.text, { className:'m-mini play', aria:'おてほんを きく 🔊' });
+    playBtn.title = 'おてほんを きく';
+    btns.appendChild(playBtn);
     var recBtn = mini('rec', (isRecording() && recId === s.id) ? '■' : '🎙',
       'じぶんの声を ろくおんする', function(){ toggleRec(s.id); });
     if(isRecording() && recId === s.id) recBtn.classList.add('recording');
@@ -664,8 +693,11 @@ function startDrag(e, i){
   var row = rows[i];
   if(!row) return;
   var rects = rows.map(function(r){ return r.getBoundingClientRect(); });
+  /* 黒板モード(CSS zoom)では rect が ズーム後の 大きさ。translateY は CSS px なので z で わる */
+  var z = (row.offsetHeight > 0) ? (rects[i].height / row.offsetHeight) : 1;
+  if(!(z > 0)) z = 1;
   drag = { from:i, to:i, startY:e.clientY, rows:rows, rects:rects, row:row,
-           step:rects[i].height + 10 };
+           step:rects[i].height + 10 * z, z:z };
   row.classList.add('dragging');
   try{ e.target.setPointerCapture(e.pointerId); }catch(err){}
   window.addEventListener('pointermove', onDrag);
@@ -677,7 +709,7 @@ function onDrag(e){
   if(!drag) return;
   var d = drag;
   var dy = e.clientY - d.startY;
-  d.row.style.transform = 'translateY(' + dy + 'px)';
+  d.row.style.transform = 'translateY(' + (dy / d.z) + 'px)';
   /* うごかしている 行の まん中が、どの 行を こえたかで いき先を きめる */
   var cy = d.rects[d.from].top + d.rects[d.from].height / 2 + dy;
   var half = d.step / 2;   /* 半分こえたら 入れかわる(まるごと1行 うごかさなくてよい) */
@@ -695,7 +727,7 @@ function onDrag(e){
       var shift = 0;
       if(d.from < to && idx > d.from && idx <= to) shift = -d.step;
       else if(d.from > to && idx >= to && idx < d.from) shift = d.step;
-      r.style.transform = shift ? ('translateY(' + shift + 'px)') : '';
+      r.style.transform = shift ? ('translateY(' + (shift / d.z) + 'px)') : '';
     });
   }
 }
@@ -1086,13 +1118,11 @@ var HELP =
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
   '💡 <b>先生へ:</b> このアプリは「カードを ならべて おわり」に しないことを ねらっています。' +
   'じこく・そえことばで <b>じぶんだけの 文</b>に なるので、友だちの 発表と くらべる 場面を つくってください。' +
-  'ろくおんは 端末の IndexedDB に のこるので、前の 時間の 自分の 声と 聞きくらべる ふりかえりにも つかえます。' +
+  'ろくおんは 端末の IndexedDB に のこるので、前の 時間の 自分の 声と 聞きくらべる ふりかえりにも つかえます(どこにも 送りません)。' +
+  '<br>フッタの「⚙️ 先生用」で あさ・がっこう・よる の カード(英文・タブ・そえことば)を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。' +
   '</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    11. しょきか
@@ -1101,6 +1131,7 @@ list = loadList();
 renderList();
 renderPool();
 go('mode');
+AppUI.boardMode();
 
 /* ------------------------------------------------------------
    テスト・デバッグ用のフック(授業では つかいません)

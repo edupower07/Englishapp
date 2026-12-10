@@ -105,10 +105,9 @@ main{ max-width:1300px; margin:0 auto; padding:14px 14px 70px; overflow-x:hidden
 /* 絵カードは 白い紙に かかれているので、そのまま かさねると 白い四角が 出る。
    共通キットの cutout(乗算合成)は 白を すかせるが、下が こい色だと
    服の色まで かけ算されて どす黒くなる(かみの上の ぼうしが まさにそれ)。
-   ここでは かわりに「白いところだけ すきとおらせる」フィルタを つかう。
+   ここでは かわりに 共通キットの 白ぬき(.app-card-art.keyed = #app-white-out)を つかう。
    明るさ(luminance)から アルファを つくるので、白は 消えて、色のところは
-   そのままの色で のこる。下の色に 引きずられない。 */
-.w-slot .app-card-art > img{ filter:url(#w-white-out); }
+   そのままの色で のこる。下の色に 引きずられない(fillStage で keyed を つける)。 */
 /* 画像が無い服(boots/coat/gloves/scarf/sunglasses/swimsuit)は 絵文字フォールバックになるが、
    既定だと 本文サイズのまま とても小さく表示されてしまう。スロットの実寸に合わせて拡大する。
    (font-size の変更は cutout合成やスタッキングに影響しないので安全) */
@@ -385,7 +384,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
 
     <div class="w-scene" id="w-scene">
       <div class="w-scene-fx" id="w-scene-fx"></div>
-      <button type="button" class="w-scene-say" id="btn-say-weather" aria-label="天気の言い方を聞く">🔊</button>
+      <button type="button" class="w-scene-say" id="btn-say-weather" data-say aria-label="天気の言い方を聞く">🔊</button>
       <p class="w-scene-cap" id="w-scene-cap">It's sunny.</p>
       <div class="w-charstage-wrap" id="w-charstage-wrap"></div>
     </div>
@@ -461,6 +460,8 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
           <h3>🎯 あそび</h3>
           <div id="intro-play-line" class="w-intro-line"></div>
         </div>
+        <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+        <div id="rec-intro"></div>
 
         <div class="w-judge">
           <h3>🙋 おとなりさん、つたわった?</h3>
@@ -518,7 +519,10 @@ function cardImg(f,e){ return (window.AppUI && AppUI.cardImg) ? AppUI.cardImg(f,
 function cardArt(f,e){ return (window.AppUI && AppUI.cardArt) ? AppUI.cardArt(f,e) : document.createElement('span'); }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると 天気/服/あそびを変更できます)
+   1. データ
+   先生向け: 服と あそびの ことばは フッタの「⚙️ 先生用」から かえて、
+   URL と QR で くばれます。天気(WEATHER)は 背景の 演出・ヒントの 言い方と
+   むすびついているので、ここを 書きかえてください。
    ============================================================ */
 var WEATHER = [
   { id:'sunny',  en:'sunny',  img:'sunny.jpg',  emoji:'☀️' },
@@ -529,36 +533,81 @@ var WEATHER = [
 ];
 var WEATHERBY = {}; WEATHER.forEach(function(w){ WEATHERBY[w.id] = w; });
 
-/* slot: head / face / neck / body / hand / held / feet
-   good: この天気に よく合う / bad: この天気には あまり合わない(やさしく伝える用) */
-var CLOTHES = [
-  { id:'cap',        en:'a cap',       img:'cap.jpg',      emoji:'🧢', slot:'head', good:['sunny'],          bad:['rainy','snowy'] },
-  { id:'tshirt',     en:'a T-shirt',   img:'T-shirt.jpg',  emoji:'👕', slot:'body', good:['sunny','cloudy'], bad:['snowy'] },
-  { id:'umbrella',   en:'an umbrella', img:'umbrella.jpg', emoji:'☔', slot:'held', good:['rainy'],          bad:['sunny'] },
-  { id:'boots',      en:'boots',       img:null,           emoji:'👢', slot:'feet', good:['rainy','snowy'],  bad:[] },
-  { id:'raincoat',   en:'a raincoat',  img:null,           emoji:'🧥', slot:'body', good:['rainy'],          bad:['sunny'] },
-  { id:'coat',       en:'a coat',      img:null,           emoji:'🧥', slot:'body', good:['snowy','windy'],  bad:['sunny'] },
-  { id:'gloves',     en:'gloves',      img:null,           emoji:'🧤', slot:'hand', good:['snowy'],          bad:['sunny'] },
-  { id:'scarf',      en:'a scarf',     img:null,           emoji:'🧣', slot:'neck', good:['snowy','windy'],  bad:['sunny'] },
-  { id:'sunglasses', en:'sunglasses',  img:null,           emoji:'🕶️', slot:'face', good:['sunny'],          bad:['rainy','snowy'] },
-  { id:'swimsuit',   en:'a swimsuit',  img:null,           emoji:'🩳', slot:'body', good:['sunny'],          bad:['rainy','snowy','windy'] }
-];
-var CLOTHESBY = {}; CLOTHES.forEach(function(c){ CLOTHESBY[c.id] = c; });
-// うしろ→まえ の順(この順で DOM に足すので、これが重ね順になる)
-var SLOTS = ['feet','body','neck','head','face','hand','held'];
-
-var PLAYS = [
+var PLAYS_DEFAULT = [
   { id:'tag',       en:"Let's play tag!",       img:'play tag.jpg',       emoji:'🏃', weather:['sunny','cloudy'] },
   { id:'dodgeball', en:"Let's play dodgeball!", img:'play dodgeball.jpg', emoji:'🤾', weather:['sunny','cloudy'] },
   { id:'soccer',    en:"Let's play soccer!",    img:'play soccer.jpg',    emoji:'⚽', weather:['sunny','cloudy'] },
   { id:'jumprope',  en:"Let's jump rope!",      img:'jump rope.jpg',      emoji:'🤸', weather:['sunny','cloudy','windy'] },
-  { id:'kite',      en:"Let's fly a kite!",     img:null,                 emoji:'🪁', weather:['windy'] },
+  { id:'kite',      en:"Let's fly a kite!",     img:'kite.jpg',           emoji:'🪁', weather:['windy'] },
   { id:'cards',     en:"Let's play cards!",     img:'play cards.jpg',     emoji:'🃏', weather:['rainy','snowy','cloudy','windy'] },
   { id:'read',      en:"Let's read books!",     img:'read.jpg',           emoji:'📚', weather:['rainy','snowy'] },
   { id:'draw',      en:"Let's draw pictures!",  img:'draw pictures.jpg',  emoji:'🎨', weather:['rainy','snowy','cloudy'] },
-  { id:'snowman',   en:"Let's make a snowman!", img:null,                 emoji:'⛄', weather:['snowy'] }
+  { id:'snowman',   en:"Let's make a snowman!", img:'snowman.jpg',        emoji:'⛄', weather:['snowy'] }
 ];
-var PLAYBY = {}; PLAYS.forEach(function(p){ PLAYBY[p.id] = p; });
+var WEATHER_IDS = WEATHER.map(function(w){ return w.id; });
+/* 'sunny,rainy' の ような 文字(先生用せってい)→ ['sunny','rainy'](天気に ない 語は すてる) */
+function weatherList(v){
+  if(Array.isArray(v)) return v.slice();
+  return String(v == null ? '' : v).toLowerCase().split(/[\s,、]+/).filter(function(x){ return WEATHER_IDS.indexOf(x) >= 0; });
+}
+/* slot: head / face / neck / body / hand / held / feet
+   good: この天気に よく合う / bad: この天気には あまり合わない(やさしく伝える用) */
+var CFG = AppUI.config({
+  id: 'g4_u2_weather',
+  title: '天気&コーデ',
+  lists: {
+    clothes: {
+      label: '服(きせかえ)', min: 2, max: 16,
+      fields: { slot: 'きる ところ(head / face / neck / body / hand / held / feet)',
+                good: 'あう 天気(sunny,rainy など)', bad: 'あわない 天気' },
+      /* 先生が 足した 服: id は 英語、きる ところが 空なら body */
+      derive: function(it){ return { id: it.en, slot: 'body', good: [], bad: [] }; },
+      items: [
+  { id:'cap',        en:'a cap',       img:'cap.jpg',      emoji:'🧢', slot:'head', good:['sunny'],          bad:['rainy','snowy'] },
+  { id:'tshirt',     en:'a T-shirt',   img:'T-shirt.jpg',  emoji:'👕', slot:'body', good:['sunny','cloudy'], bad:['snowy'] },
+  { id:'umbrella',   en:'an umbrella', img:'umbrella.jpg', emoji:'☔', slot:'held', good:['rainy'],          bad:['sunny'] },
+  { id:'boots',      en:'boots',       img:'boots.jpg',      emoji:'👢', slot:'feet', good:['rainy','snowy'],  bad:[] },
+  { id:'raincoat',   en:'a raincoat',  img:'raincoat.jpg',   emoji:'🧥', slot:'body', good:['rainy'],          bad:['sunny'] },
+  { id:'coat',       en:'a coat',      img:'coat.jpg',       emoji:'🧥', slot:'body', good:['snowy','windy'],  bad:['sunny'] },
+  { id:'gloves',     en:'gloves',      img:'gloves.jpg',     emoji:'🧤', slot:'hand', good:['snowy'],          bad:['sunny'] },
+  { id:'scarf',      en:'a scarf',     img:'scarf.jpg',      emoji:'🧣', slot:'neck', good:['snowy','windy'],  bad:['sunny'] },
+  { id:'sunglasses', en:'sunglasses',  img:'sunglasses.jpg', emoji:'🕶️', slot:'face', good:['sunny'],          bad:['rainy','snowy'] },
+  { id:'swimsuit',   en:'a swimsuit',  img:'swimsuit.jpg',   emoji:'🩳', slot:'body', good:['sunny'],          bad:['rainy','snowy','windy'] }
+      ]
+    },
+    plays: {
+      label: 'あそび', min: 2, max: 16,
+      fields: { weather: 'あう 天気(sunny,rainy など。空なら いつでも)' },
+      derive: function(it){ return { id: it.en }; },
+      items: PLAYS_DEFAULT
+    }
+  }
+});
+
+/* 先生用せってい の 値を ととのえる(天気は 配列に、きる ところは 7つの どれかに) */
+var SLOTS = ['feet','body','neck','head','face','hand','held'];
+function fixClothes(c){
+  c.good = weatherList(c.good); c.bad = weatherList(c.bad);
+  if(SLOTS.indexOf(c.slot) < 0) c.slot = 'body';
+  if(!c.id) c.id = c.en;
+  return c;
+}
+var CLOTHES = CFG.list('clothes').map(fixClothes);
+/* きろく(まえに ほぞんした コーデ)が 先生の リストに ない 服を さしていても 絵が 出るように、
+   さいしょの 服も 引けるように しておく */
+var CLOTHESBY = {};
+CFG.defaults('clothes').map(fixClothes).concat(CLOTHES).forEach(function(c){ CLOTHESBY[c.id] = c; });
+// SLOTS(上で 定義)は うしろ→まえ の順(この順で DOM に足すので、これが重ね順になる)
+
+function fixPlay(p){
+  p.weather = weatherList(p.weather);
+  if(!p.weather.length) p.weather = WEATHER_IDS.slice();   // 空なら いつでも
+  if(!p.id) p.id = p.en;
+  return p;
+}
+var PLAYS = CFG.list('plays').map(fixPlay);
+var PLAYBY = {};
+CFG.defaults('plays').map(fixPlay).concat(PLAYS).forEach(function(p){ PLAYBY[p.id] = p; });
 
 var HINT = { sunny:'すずしい', rainy:'あんしん', cloudy:'ちょうどいい', snowy:'あたたかい', windy:'あたたかい' };
 var SUGGEST_PRIORITY = {
@@ -570,7 +619,10 @@ var SUGGEST_PRIORITY = {
 };
 function suggestFor(weatherId, wornSet){
   var list = SUGGEST_PRIORITY[weatherId] || [];
-  for(var i=0;i<list.length;i++){ if(!wornSet[list[i]]) return CLOTHESBY[list[i]]; }
+  for(var i=0;i<list.length;i++){
+    /* 先生用せってい で けされた 服は すすめない */
+    if(!wornSet[list[i]] && CLOTHES.some(function(c){ return c.id === list[i]; })) return CLOTHESBY[list[i]];
+  }
   return null;
 }
 /* ×ではなく やさしい言い方で つたえる相性チェック */
@@ -646,9 +698,8 @@ function fillStage(slots, wornMap){
     el.classList.add('filled');
     var item = CLOTHESBY[id];
     var art = cardArt(item.img, item.emoji);
-    /* cutout(乗算)ではなく、白ぬきフィルタ(#w-white-out)で 白を すかせる。
-       CSS の .w-slot .app-card-art > img で かけている。 */
-    art.classList.add('square','tight');
+    /* cutout(乗算)ではなく、キットの 白ぬき(keyed = #app-white-out)で 白を すかせる。 */
+    art.classList.add('square','tight','keyed');
     art.style.setProperty('--art-rot', (((s.length * 37 + id.length * 11) % 12) - 6) + 'deg');
     el.appendChild(art);
   });
@@ -681,6 +732,7 @@ var palEl = $('w-pal');
 
     var sayBtn = document.createElement('button');
     sayBtn.type = 'button'; sayBtn.className = 'w-say'; sayBtn.textContent = '🔊';
+    sayBtn.setAttribute('data-say', '');   /* 押すと 鳴る 操作子の 印(読むのは パレットの click 処理) */
     sayBtn.setAttribute('aria-label', it.en + ' を 聞く');
     card.appendChild(sayBtn);
 
@@ -1048,11 +1100,7 @@ function renderPlayCard(p){
   row.className = 'w-pl-row';
   var txt = document.createElement('span'); txt.textContent = p.en;
   row.appendChild(txt);
-  var sb = document.createElement('button');
-  sb.type = 'button'; sb.className = 'w-say'; sb.textContent = '🔊';
-  sb.setAttribute('aria-label', p.en + ' を 聞く');
-  sb.addEventListener('click', function(){ sfx('tap'); say(p.en); });
-  row.appendChild(sb);
+  row.appendChild(AppUI.sayButton(p.en, { className:'w-say', aria: p.en + ' を 聞く 🔊' }));
   box.appendChild(row);
 }
 $('btn-draw').addEventListener('click', function(){
@@ -1097,11 +1145,7 @@ function buildIntro(){
       var row = document.createElement('div'); row.className = 'w-intro-line';
       var txt = document.createElement('span'); txt.textContent = 'I wear ' + item.en + '.';
       row.appendChild(txt);
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'w-say'; b.textContent = '🔊';
-      b.setAttribute('aria-label', 'I wear ' + item.en + '. を 聞く');
-      b.addEventListener('click', function(){ sfx('tap'); say('I wear ' + item.en + '.'); });
-      row.appendChild(b);
+      row.appendChild(AppUI.sayButton('I wear ' + item.en + '.', { className:'w-say', aria:'I wear ' + item.en + '. を 聞く 🔊' }));
       listEl.appendChild(row);
     });
   }
@@ -1111,11 +1155,7 @@ function buildIntro(){
   if(currentPlay){
     var txt = document.createElement('span'); txt.textContent = currentPlay.en;
     playRow.appendChild(txt);
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'w-say'; b.textContent = '🔊';
-    b.setAttribute('aria-label', currentPlay.en + ' を 聞く');
-    b.addEventListener('click', function(){ sfx('tap'); say(currentPlay.en); });
-    playRow.appendChild(b);
+    playRow.appendChild(AppUI.sayButton(currentPlay.en, { className:'w-say', aria: currentPlay.en + ' を 聞く 🔊' }));
   }else{
     var p2 = document.createElement('span'); p2.className = 'w-empty-note';
     p2.textContent = 'あそびは まだ えらんでいないよ';
@@ -1128,6 +1168,14 @@ function buildIntro(){
   }
   $('intro-result').textContent = '';
 }
+/* しょうかい文(お手本)。読むのは 🔊 お手本を おしたときだけ */
+function introLines(){
+  var a = ["It's " + currentWeather.en + '.'];
+  wornIds().forEach(function(id){ a.push('I wear ' + CLOTHESBY[id].en + '.'); });
+  if(currentPlay) a.push(currentPlay.en);
+  return a;
+}
+AppUI.recorder('#rec-intro', { model: introLines });
 $('btn-intro-ok').addEventListener('click', function(){
   introScore++;
   $('intro-score').textContent = String(introScore);
@@ -1283,16 +1331,15 @@ var HELP =
   '<li>おとなりさん…<b>How\'s the weather?</b> と じぶんの 口で たずねる</li>' +
   '<li>しょうかいする人…カードを 見ながら <b>It\'s sunny. I wear a cap. Let\'s play soccer!</b> のように じぶんの 口で こたえる</li>' +
   '<li>つたわったら おとなりさんが「⭕ つたわったよ!」を おす</li>' +
+  '<li>🎙 ろくおん で じぶんの 紹介を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
   '</ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
   '💡 <b>先生へ:</b> 紹介文は アプリが 読み上げません(言うのは 子どもです)。' +
   '🔊は 言い方の モデルとしてだけ つかってください。' +
   'つたわったかどうかは アプリではなく <b>聞き手の 子ども</b> が はんだんします。' +
-  'つたわらなかったときこそ、言いなおしたり ジェスチャーを 加えたり する 学びの チャンスです。</div>';
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+  'つたわらなかったときこそ、言いなおしたり ジェスチャーを 加えたり する 学びの チャンスです。' +
+  '<br>フッタの「⚙️ 先生用」で 服と あそびの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    14. 画面きりかえ
@@ -1317,6 +1364,7 @@ renderAllSlots();
 renderPaletteState();
 renderScene();
 go('mode');
+AppUI.boardMode();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__weatherState = function(){
@@ -1332,14 +1380,5 @@ window.__weatherState = function(){
 })();
 </script>
 
-<!-- 絵カードの 白い紙だけを すきとおらせる フィルタ。
-     アルファ = 1 - 明るさ に してから、きゅうな カーブで 0/1 に よせている。
-     白(明るさ1) → 消える / 色のところ → そのままの色で のこる。 -->
-<svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">
-  <filter id="w-white-out" color-interpolation-filters="sRGB">
-    <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -0.2126 -0.7152 -0.0722 0 1"/>
-    <feComponentTransfer><feFuncA type="linear" slope="7" intercept="-0.28"/></feComponentTransfer>
-  </filter>
-</svg>
 </body>
 </html>

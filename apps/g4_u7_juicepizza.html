@@ -433,8 +433,10 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
             <p class="j-note">🔊を おすと 言いかたが 聞けるよ。まずは じぶんで 言ってみよう(例: I want two apples.)。</p>
           </div>
           <div class="app-btn-row">
-            <button type="button" class="app-big-btn blue" id="btn-say-done">🔊 This is my original juice!</button>
+            <button type="button" class="app-big-btn blue" id="btn-say-done" data-say>🔊 This is my original juice!</button>
           </div>
+          <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+          <div id="rec-done"></div>
           <div class="app-btn-row">
             <button type="button" class="app-big-btn sm outline" id="btn-reedit">✏️ つづきを つくる</button>
             <button type="button" class="app-big-btn sm green" id="btn-again">🆕 あたらしく つくる</button>
@@ -484,36 +486,85 @@ function cardImg(f,e){ return (window.AppUI && AppUI.cardImg) ? AppUI.cardImg(f,
 function cardArt(f,e){ return (window.AppUI && AppUI.cardArt) ? AppUI.cardArt(f,e) : document.createElement('span'); }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると材料を変更できます)
-      img は Picture Dictionary の絵カードのファイル名
-      color はジュースの色まぜあわせに使う(ピザトッピングには不要)
-      countable:false の材料は 数を つけずに ことばにする(cheese など)
+   1. データ(先生向け: くだもの・トッピングは フッタの「⚙️ 先生用」から かえて、
+      URL と QR で くばれます)
+      en(word) は 材料の ことば、img は Picture Dictionary の絵カードのファイル名
+      color はジュースの色まぜあわせに使う(#ff6b6b の 形。ピザトッピングには不要)
+      countable:false の材料は 数を つけずに ことばにする(cheese など。せっていでは no)
    ============================================================ */
-var FRUITS = [
-  { id:'apple',      word:'apple',      plural:'apples',      img:'apple.jpg',        emoji:'🍎', color:'#ff6b6b', countable:true },
-  { id:'banana',     word:'banana',     plural:'bananas',     img:'banana.jpg',       emoji:'🍌', color:'#ffd93d', countable:true },
-  { id:'orange',     word:'orange',     plural:'oranges',     img:'orange_fruit.jpg', emoji:'🍊', color:'#ff9f43', countable:true },
-  { id:'grapes',     word:'grapes',     plural:'grapes',      img:'grapes.jpg',       emoji:'🍇', color:'#a55eea', countable:true },
-  { id:'strawberry', word:'strawberry', plural:'strawberries',img:'strawberry.jpg',   emoji:'🍓', color:'#ff6b81', countable:true },
-  { id:'melon',      word:'melon',      plural:'melons',      img:'melon.jpg',        emoji:'🍈', color:'#7bed9f', countable:true },
-  { id:'peach',      word:'peach',      plural:'peaches',     img:'peach.jpg',        emoji:'🍑', color:'#ffb8b8', countable:true },
-  { id:'pineapple',  word:'pineapple',  plural:'pineapples',  img:'pineapple.jpg',    emoji:'🍍', color:'#feca57', countable:true },
-  { id:'kiwi',       word:'kiwi fruit', plural:'kiwi fruits', img:'kiwi fruit.jpg',   emoji:'🥝', color:'#6ab04c', countable:true }
-];
-var TOPPINGS = [
-  { id:'tomato',   word:'tomato',       plural:'tomatoes',      img:'tomato.jpg',       emoji:'🍅', countable:true },
-  { id:'onion',    word:'onion',        plural:'onions',        img:'onion.jpg',        emoji:'🧅', countable:true },
-  { id:'pepper',   word:'green pepper', plural:'green peppers', img:'green pepper.jpg', emoji:'🫑', countable:true },
-  { id:'mushroom', word:'mushroom',     plural:'mushrooms',     img:'mushroom.jpg',     emoji:'🍄', countable:true },
-  { id:'corn',     word:'corn',         plural:'corn',          img:'corn.jpg',         emoji:'🌽', countable:false },
-  { id:'sausage',  word:'sausage',      plural:'sausages',      img:'sausage.jpg',      emoji:'🌭', countable:true },
-  { id:'bacon',    word:'bacon',        plural:'bacon',         img:'bacon.jpg',        emoji:'🥓', countable:false },
-  { id:'cheese',   word:'cheese',       plural:'cheese',        img:'cheese.jpg',       emoji:'🧀', countable:false }
-];
+/* 先生が 足した 材料: ふくすう形は 英語の きまりで つくる */
+function pluralOf(w){
+  w = String(w);
+  if(/[^aeiou]y$/.test(w)) return w.slice(0, -1) + 'ies';
+  if(/(s|sh|ch|x|o)$/.test(w)) return w + 'es';
+  return w + 's';
+}
+var CFG = AppUI.config({
+  id: 'g4_u7_juicepizza',
+  title: 'オリジナルジュース・ピザ作り',
+  lists: {
+    fruits: {
+      label: '🧃 くだもの(ジュース)', min: 2, max: 14,
+      fields: { plural: 'ふくすう形(apples)', color: 'ジュースの 色(#ff6b6b)' },
+      derive: function(it){ return { id: it.en, plural: pluralOf(it.en), color: '#ffb38a' }; },
+      items: [
+  { id:'apple',      en:'apple',      plural:'apples',       img:'apple.jpg',        emoji:'🍎', color:'#ff6b6b', countable:true },
+  { id:'banana',     en:'banana',     plural:'bananas',      img:'banana.jpg',       emoji:'🍌', color:'#ffd93d', countable:true },
+  { id:'orange',     en:'orange',     plural:'oranges',      img:'orange_fruit.jpg', emoji:'🍊', color:'#ff9f43', countable:true },
+  { id:'grapes',     en:'grapes',     plural:'grapes',       img:'grapes.jpg',       emoji:'🍇', color:'#a55eea', countable:true },
+  { id:'strawberry', en:'strawberry', plural:'strawberries', img:'strawberry.jpg',   emoji:'🍓', color:'#ff6b81', countable:true },
+  { id:'melon',      en:'melon',      plural:'melons',       img:'melon.jpg',        emoji:'🍈', color:'#7bed9f', countable:true },
+  { id:'peach',      en:'peach',      plural:'peaches',      img:'peach.jpg',        emoji:'🍑', color:'#ffb8b8', countable:true },
+  { id:'pineapple',  en:'pineapple',  plural:'pineapples',   img:'pineapple.jpg',    emoji:'🍍', color:'#feca57', countable:true },
+  { id:'kiwi',       en:'kiwi fruit', plural:'kiwi fruits',  img:'kiwi fruit.jpg',   emoji:'🥝', color:'#6ab04c', countable:true }
+      ]
+    },
+    toppings: {
+      label: '🍕 トッピング(ピザ)', min: 2, max: 14,
+      fields: { plural: 'ふくすう形(tomatoes)', countable: '数える?(true / false。cheese は false)' },
+      derive: function(it){ return { id: it.en, plural: pluralOf(it.en), countable: true }; },
+      items: [
+  { id:'tomato',   en:'tomato',       plural:'tomatoes',      img:'tomato.jpg',       emoji:'🍅', countable:true },
+  { id:'onion',    en:'onion',        plural:'onions',        img:'onion.jpg',        emoji:'🧅', countable:true },
+  { id:'pepper',   en:'green pepper', plural:'green peppers', img:'green pepper.jpg', emoji:'🫑', countable:true },
+  { id:'mushroom', en:'mushroom',     plural:'mushrooms',     img:'mushroom.jpg',     emoji:'🍄', countable:true },
+  { id:'corn',     en:'corn',         plural:'corn',          img:'corn.jpg',         emoji:'🌽', countable:false },
+  { id:'sausage',  en:'sausage',      plural:'sausages',      img:'sausage.jpg',      emoji:'🌭', countable:true },
+  { id:'bacon',    en:'bacon',        plural:'bacon',         img:'bacon.jpg',        emoji:'🥓', countable:false },
+  { id:'cheese',   en:'cheese',       plural:'cheese',        img:'cheese.jpg',       emoji:'🧀', countable:false }
+      ]
+    }
+  }
+});
+/* word(文で つかう)は en と 同じ。数える? は true / false、色は #rrggbb に ととのえる */
+function fixIng(f){
+  f.word = f.en;
+  if(!f.id) f.id = f.en;
+  if(!f.plural) f.plural = pluralOf(f.en);
+  f.countable = !(f.countable === false || /^(false|no|n|0|いいえ)$/i.test(String(f.countable)));
+  if(f.color != null && !/^#[0-9a-f]{6}$/i.test(String(f.color))) f.color = '#ffb38a';
+  return f;
+}
+var FRUITS = CFG.list('fruits').map(fixIng);
+var TOPPINGS = CFG.list('toppings').map(fixIng);
+/* きろく(まえに つくった さくひん)が 先生の リストに ない 材料を ふくんでいても 絵と 文が 出るように、
+   さいしょの 材料も 引けるように しておく(ALL_xxx は ならび順に つかう) */
+function withDefaults(key, list){
+  var seen = {}, out = [];
+  CFG.defaults(key).map(fixIng).concat(list).forEach(function(f){
+    if(seen[f.id] !== undefined){ out[seen[f.id]] = f; return; }
+    seen[f.id] = out.length; out.push(f);
+  });
+  return out;
+}
+var ALL_FRUITS = withDefaults('fruits', FRUITS);
+var ALL_TOPPINGS = withDefaults('toppings', TOPPINGS);
 function poolFor(type){ return type === 'pizza' ? TOPPINGS : FRUITS; }
+/* きろく・ちゅうもん 用(先生が けした 材料も ふくむ) */
+function allFor(type){ return type === 'pizza' ? ALL_TOPPINGS : ALL_FRUITS; }
 function byIdFor(type){
   var m = {};
-  poolFor(type).forEach(function(f){ m[f.id] = f; });
+  allFor(type).forEach(function(f){ m[f.id] = f; });
   return m;
 }
 
@@ -615,7 +666,8 @@ Stage.prototype.renderPalette = function(){
 
     var sayBtn = document.createElement('button');
     sayBtn.type = 'button'; sayBtn.className = 'j-say'; sayBtn.textContent = '🔊';
-    sayBtn.setAttribute('aria-label', f.word + ' を 聞く');
+    sayBtn.setAttribute('aria-label', f.word + ' を 聞く 🔊');
+    sayBtn.setAttribute('data-say', '');   /* 押すと 鳴る 操作子の 印(読むのは パレットの click 処理) */
     card.appendChild(sayBtn);
 
     var box = document.createElement('div');
@@ -1042,7 +1094,7 @@ function makeText(type, ids){
   var m = {};
   ids.forEach(function(id){ m[id] = (m[id]||0) + 1; });
   var parts = [];
-  poolFor(type).forEach(function(f){ if(m[f.id]) parts.push(phrase(f, m[f.id])); });
+  allFor(type).forEach(function(f){ if(m[f.id]) parts.push(phrase(f, m[f.id])); });
   return parts.join(', ');
 }
 
@@ -1075,11 +1127,7 @@ function showDone(){
     tx.className = 'j-ing-txt';
     tx.textContent = phrase(c.f, c.n);
     row.appendChild(tx);
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'j-say'; b.textContent = '🔊';
-    b.setAttribute('aria-label', phrase(c.f, c.n) + ' を 聞く');
-    b.addEventListener('click', function(){ sfx('tap'); say(phrase(c.f, c.n)); });
-    row.appendChild(b);
+    row.appendChild(AppUI.sayButton(phrase(c.f, c.n), { className:'j-say', aria: phrase(c.f, c.n) + ' を 聞く 🔊' }));
     wrap.appendChild(row);
   });
 
@@ -1094,6 +1142,11 @@ function showDone(){
 $('btn-say-done').addEventListener('click', function(){
   sfx('tap'); say('This is my original ' + (curType === 'pizza' ? 'pizza' : 'juice') + '!');
 });
+/* じぶんの声を ろくおん → さいせい → お手本(この画面の 🔊 と 同じ ことば)と 聞きくらべ */
+AppUI.recorder('#rec-done', { model: function(){
+  return ['This is my original ' + (curType === 'pizza' ? 'pizza' : 'juice') + '!']
+    .concat(makeStage.counts().map(function(c){ return phrase(c.f, c.n); }));
+} });
 $('btn-reedit').addEventListener('click', function(){ sfx('tap'); go('make'); });
 $('btn-again').addEventListener('click', function(){ sfx('tap'); makeStage.clear(); savedThis = false; go('make'); });
 $('btn-to-saved').addEventListener('click', function(){ sfx('tap'); go('saved'); });
@@ -1269,7 +1322,9 @@ $('btn-ng').addEventListener('click', function(){
 $('btn-next').addEventListener('click', function(){
   sfx('tap'); shopStage.clear(); resetJudge(); drawOrder();
 });
-document.querySelectorAll('[data-say]').forEach(function(b){
+/* てんいんさんの きまり文句(data-say に 読む 文が 入っている)。
+   キットの 🔊 / 印だけの data-say="" は それぞれの 処理で 読むので ここでは あつかわない */
+document.querySelectorAll('.j-line[data-say]').forEach(function(b){
   b.addEventListener('click', function(){ sfx('tap'); say(b.getAttribute('data-say')); });
 });
 
@@ -1295,6 +1350,7 @@ var HELP =
   '<li>うつわの 材料を タップすると もどせる。「↩️ ひとつ もどす」でも OK</li>' +
   '<li>おなじ 材料を 2回 タップすると 2こに なるよ(two apples)</li>' +
   '<li>「できた!」を おすと ミキサーが まざったり、ピザが やけたり するよ。そのあと しょうかい画面へ</li>' +
+  '<li>しょうかい画面の 🎙 ろくおん で じぶんの声を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
   '</ul>' +
   '<h4 style="margin:14px 0 4px;font-weight:800">🏪 お店やさん(2人ぐみ)</h4>' +
   '<ul>' +
@@ -1309,12 +1365,10 @@ var HELP =
   '💡 <b>先生へ:</b> ちゅうもんの 文も、できあがり画面の しょうかい文も、アプリは 読み上げません(言うのは 子どもです)。' +
   '🔊は たんご・ていねいな 言い方の モデルとしてだけ つかってください。' +
   'あっているか どうかは アプリではなく <b>おきゃくさん役の 子ども</b> が はんだんします。' +
-  'つたわらなかったときこそ、言いなおしたり ゆびさしたり する 学びの チャンスです。</div>';
+  'つたわらなかったときこそ、言いなおしたり ゆびさしたり する 学びの チャンスです。' +
+  '<br>フッタの「⚙️ 先生用」で くだもの・トッピングの ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    10. 画面きりかえ
@@ -1349,6 +1403,7 @@ $('btn-home').addEventListener('click', function(){ sfx('tap'); go('mode'); });
    ============================================================ */
 switchMakeType('juice');
 go('mode');
+AppUI.boardMode();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__jpState = function(){
