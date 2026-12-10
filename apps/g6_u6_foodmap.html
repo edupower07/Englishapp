@@ -230,7 +230,11 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
       <button class="big-btn" id="btn-meal-check" style="background:var(--yellow);color:#7a5b1e">言えたら たしかめる ✅</button>
       <button class="big-btn gray" id="btn-meal-back">えらびなおす</button>
     </div>
-    <div class="meal-line hidden" id="meal-line"></div>
+    <div id="meal-after" class="hidden">
+      <div class="meal-line" id="meal-line"></div>
+      <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+      <div id="rec-meal"></div>
+    </div>
   </section>
 
   <!-- クイズ -->
@@ -254,11 +258,7 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.72rem;font-weight
       相手に 英語で きいて、こたえを 食材カードで 記録しよう。<br>
       きき方が わからなければ 🔊。<b>こたえは 相手の口から</b> 聞き出してね。
     </p>
-    <div class="iv-name">
-      <input type="text" id="iv-who" placeholder="Kenta" maxlength="12" autocomplete="off" aria-label="相手の名前をローマ字で入力">
-      <button type="button" class="hs on" data-h="He">He</button>
-      <button type="button" class="hs" data-h="She">She</button>
-    </div>
+    <div id="iv-name"></div>
     <div class="iv-q">
       <div class="qhead">
         <span class="qtxt">What do you usually eat?</span>
@@ -326,19 +326,36 @@ const COUNTRIES = {
   newzealand:  { en:"New Zealand", flag:"🇳🇿", x:462, y:242 },
 };
 
-const FOODS = [
+/* 食材の リストは フッタの「⚙️ 先生用」から かえて、URL と QR で くばれます。
+   「産地のコード」は 上の COUNTRIES の キー(japan usa canada …)。複数形の 食材は「複数形」に 1 を 入れると is → are に なります。
+   COUNTRIES(国旗と 地図の 位置)は 地図に ひもづく ので ここを 書きかえてください。 */
+const CFG = AppUI.config({
+  id: "g6_u6_foodmap",
+  title: "フードマップ食材の国調べ",
+  lists: {
+    foods: {
+      label: "食材と 主な産地", min: 4, max: 16,
+      fields: { country: "産地のコード", plural: "複数形(1)" },
+      items: [
   { en:"Rice", country:"japan",       img:"rice.jpg",       emoji:"🍚" },
-  { en:"Wheat", country:"usa",         img:null,             emoji:"🌾" },
-  { en:"Soybeans", country:"usa",         img:null,             emoji:"🫘", plural:true },
+  { en:"Wheat", country:"usa",         img:"wheat.jpg",      emoji:"🌾" },
+  { en:"Soybeans", country:"usa",         img:"soybeans.jpg",   emoji:"🫘", plural:"1" },
   { en:"Corn", country:"usa",       img:"corn.jpg",       emoji:"🌽" },
   { en:"Beef", country:"australia",   img:"beef.jpg",       emoji:"🥩" },
   { en:"Pork", country:"canada",      img:"pork.jpg",       emoji:"🥓" },
   { en:"Chicken", country:"brazil",      img:"chicken.jpg",    emoji:"🍗" },
   { en:"Salmon", country:"chile",       img:"salmon.jpg",     emoji:"🐟" },
   { en:"Shrimp", country:"vietnam",     img:"shrimp.jpg",     emoji:"🦐" },
-  { en:"Bananas", country:"philippines", img:"banana.jpg",     emoji:"🍌", plural:true },
-  { en:"Kiwi fruit", country:"newzealand",  img:null,             emoji:"🥝" },
-];
+  { en:"Bananas", country:"philippines", img:"banana.jpg",     emoji:"🍌", plural:"1" },
+  { en:"Kiwi fruit", country:"newzealand",  img:"kiwi fruit.jpg", emoji:"🥝" }
+    ]}
+  }
+});
+/* 産地が COUNTRIES に ない ときは Japan に、plural は 真偽に そろえる */
+const FOODS = CFG.list("foods").map(f => Object.assign(f, {
+  country: COUNTRIES[f.country] ? f.country : "japan",
+  plural: !!f.plural && f.plural !== "0" && f.plural !== "false"
+}));
 const MEMO_KEY = "g6_foodmap_memo_v1";
 
 // ============================================================
@@ -364,12 +381,15 @@ function show(id){
     $(s).classList.toggle("hidden", s !== id));
 }
 function shuffle(a){ return [...a].sort(() => Math.random() - .5); }
+/* 先生が ふやした ことばに 記号が 入っても HTML が こわれない ように */
+const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const escJ = s => String(s == null ? "" : s).replace(/[&<>"'`\\]/g, "");
 function foodCardHTML(f, cls = ""){
-  return `<div class="food ${cls}" data-en="${f.en}">
+  return `<div class="food ${cls}" data-en="${escH(f.en)}">
     <div class="fimg">${f.img
-      ? `<img src="${IMG_BASE + encodeURIComponent(f.img)}" alt="${f.en}" onerror="this.outerHTML='<span class=&quot;femoji&quot;>${f.emoji}</span>'">`
-      : `<span class="femoji">${f.emoji}</span>`}</div>
-    <div class="flabel">${f.en}</div>
+      ? `<img src="${IMG_BASE + encodeURIComponent(f.img)}" alt="${escH(f.en)}" onerror="this.outerHTML='<span class=&quot;femoji&quot;>${escJ(f.emoji)}</span>'">`
+      : `<span class="femoji">${escH(f.emoji)}</span>`}</div>
+    <div class="flabel">${escH(f.en)}</div>
   </div>`;
 }
 const fOf = en => FOODS.find(f => f.en === en);
@@ -424,9 +444,9 @@ $("atlas-pool").addEventListener("click", e => {
   const sentence = `${f.en} ${beOf(f)} from ${c.en}.`;
   $("detail-card").innerHTML = `
     <div class="dimg">${f.img
-      ? `<img src="${IMG_BASE + encodeURIComponent(f.img)}" alt="${f.en}" onerror="this.outerHTML='<span class=&quot;demoji&quot;>${f.emoji}</span>'">`
-      : `<span class="demoji">${f.emoji}</span>`}</div>
-    <div class="sentence" data-t="${sentence}">🔊 ${sentence}</div>
+      ? `<img src="${IMG_BASE + encodeURIComponent(f.img)}" alt="${escH(f.en)}" onerror="this.outerHTML='<span class=&quot;demoji&quot;>${escJ(f.emoji)}</span>'">`
+      : `<span class="demoji">${escH(f.emoji)}</span>`}</div>
+    <div class="sentence" data-t="${escH(sentence)}">🔊 ${escH(sentence)}</div>
     <div class="flagline">${c.flag}</div>
     <small>主な産地(例):${c.en}<br>※産地は年によってかわります</small>`;
   drawMap(f);
@@ -471,7 +491,7 @@ $("btn-meal-clear").addEventListener("click", buildMeal);
 // ============================================================
 $("btn-meal-try").addEventListener("click", () => {
   $("meal-icons").textContent = meal.map(en => fOf(en).emoji).join(" ");
-  $("meal-line").classList.add("hidden");
+  $("meal-after").classList.add("hidden");
   sfx("pop");
   show("scr-meal-try");
 });
@@ -479,10 +499,12 @@ $("btn-meal-back").addEventListener("click", () => show("scr-meal"));
 $("btn-meal-check").addEventListener("click", () => {
   const s = mealSentence();
   $("meal-line").textContent = `🔊 ${s}`;
-  $("meal-line").classList.remove("hidden");
+  $("meal-after").classList.remove("hidden");
   sfx("pop");
 });
 $("meal-line").addEventListener("click", () => { const s = mealSentence(); if(s) speak(s); });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder("#rec-meal", { model: () => mealSentence() || "" });
 
 // ============================================================
 // 国旗仕分けクイズ
@@ -501,16 +523,13 @@ function drawQuizQ(){
   const qText = `Where ${beOf(f)} ${f.en.toLowerCase()} from?`;
   $("q-text").innerHTML = "";
   $("q-text").appendChild(document.createTextNode(qText));
-  const sayQ = document.createElement("button");
-  sayQ.type = "button"; sayQ.className = "say-btn"; sayQ.textContent = "🔊";
-  sayQ.setAttribute("aria-label", "しつもんを きく 🔊");
+  const sayQ = AppUI.sayButton(qText, { className:"say-btn", aria:"しつもんを きく 🔊" });
   sayQ.style.marginLeft = "10px";
-  sayQ.addEventListener("click", () => { sfx("tap"); speak(qText); });
   $("q-text").appendChild(sayQ);
   $("q-big").innerHTML = f.img
-    ? `<img src="${IMG_BASE + encodeURIComponent(f.img)}" alt="${f.en}" style="height:84px;object-fit:contain"
-        onerror="this.outerHTML='${f.emoji}'">`
-    : f.emoji;
+    ? `<img src="${IMG_BASE + encodeURIComponent(f.img)}" alt="${escH(f.en)}" style="height:84px;object-fit:contain"
+        onerror="this.outerHTML='${escJ(f.emoji)}'">`
+    : escH(f.emoji);
   const wrongKeys = shuffle(Object.keys(COUNTRIES).filter(k => k !== f.country)).slice(0,3);
   const opts = shuffle([f.country, ...wrongKeys]);
   $("q-opts").innerHTML = opts.map(k => `
@@ -574,15 +593,13 @@ $("memo").addEventListener("input", () => {
 // アプリは こたえを 持っていない。
 // 聞き出した食材の「ふるさと」を 地図で たしかめるところまでを 1セットにした。
 // ============================================================
-let ivMeal = [], ivHs = "He";
-function ivName(){
-  const n = $("iv-who").value.replace(/[^a-zA-Z]/g, "");
-  return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : "";
-}
+let ivMeal = [];
+/* 名前 + He / She の らん(AppUI.interview) */
+const who = AppUI.interview("#iv-name", { placeholder:"Kenta", onChange: () => ivUpdate() });
 function ivUpdate(){
   document.querySelectorAll("#iv-pool .food").forEach(x =>
     x.classList.toggle("on", ivMeal.includes(x.dataset.en)));
-  $("btn-iv-make").disabled = !(ivName() && ivMeal.length);
+  $("btn-iv-make").disabled = !(who.name() && ivMeal.length);
 }
 function ivBuild(){
   $("iv-pool").innerHTML = FOODS.map(f => foodCardHTML(f)).join("");
@@ -592,7 +609,7 @@ function ivLines(){
   const names = ivMeal.map(en => fOf(en).en.toLowerCase());
   const list = names.length === 1 ? names[0]
     : names.slice(0,-1).join(", ") + " and " + names[names.length-1];
-  const lines = [`This is ${ivName()}.`, `${ivHs} usually eats ${list}.`];
+  const lines = [`This is ${who.name()}.`, `${who.hs()} usually eats ${list}.`];
   ivMeal.forEach(en => {
     const f = fOf(en);
     lines.push(`${f.en} ${beOf(f)} from ${COUNTRIES[f.country].en}.`);
@@ -622,30 +639,18 @@ $("iv-pool").addEventListener("click", e => {
   sfx("tap");
   ivUpdate();
 });
-$("iv-who").addEventListener("input", ivUpdate);
-document.querySelectorAll(".iv-name .hs").forEach(b => b.addEventListener("click", () => {
-  sfx("tap");
-  ivHs = b.dataset.h;
-  document.querySelectorAll(".iv-name .hs").forEach(x => x.classList.toggle("on", x === b));
-}));
-$("iv-say-q").addEventListener("click", () => { sfx("tap"); speak("What do you usually eat?"); });
+/* しつもんの 🔊(押した ときだけ 読む) */
+function sayBtnAt(id, text, label){
+  const old = $(id);
+  const b = AppUI.sayButton(text, { className:"say-btn", label, aria:"しつもんを きく 🔊" });
+  b.id = id;
+  old.replaceWith(b);
+}
+sayBtnAt("iv-say-q", "What do you usually eat?", "🔊");
 $("btn-iv-make").addEventListener("click", () => {
   sfx("pop");
-  $("iv-head").textContent = ivName().toUpperCase() + "'S FOOD";
-  const box = $("iv-lines");
-  box.innerHTML = "";
-  ivLines().forEach(t => {
-    const line = document.createElement("div");
-    line.className = "iv-line";
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "say-btn"; btn.textContent = "🔊";
-    btn.setAttribute("aria-label", "この文を きく 🔊");
-    btn.addEventListener("click", () => { sfx("tap"); speak(t); });
-    const tx = document.createElement("span");
-    tx.className = "txt"; tx.textContent = t;
-    line.appendChild(btn); line.appendChild(tx);
-    box.appendChild(line);
-  });
+  $("iv-head").textContent = who.name().toUpperCase() + "'S FOOD";
+  AppUI.sayLines("#iv-lines", ivLines(), { lineClass:"iv-line", btnClass:"say-btn", textClass:"txt" });
   ivDrawMap();
   $("iv-result").classList.remove("hidden");
 });
@@ -656,7 +661,7 @@ $("btn-iv-clear").addEventListener("click", () => {
   $("iv-result").classList.add("hidden");
   ivUpdate();
 });
-$("btn-meal-sayq").addEventListener("click", () => { sfx("tap"); speak("What do you usually eat?"); });
+sayBtnAt("btn-meal-sayq", "What do you usually eat?", "🔊 しつもんを きく");
 
 // ============================================================
 // ナビゲーション
@@ -678,36 +683,20 @@ $("btn-home").addEventListener("click", () => {
 show("scr-mode");
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3><p>食材の ふるさとを 世界地図で たしかめ、日本の食と 世界の つながりに 気づく アプリです。</p><h4>🗺️ 食材のふるさと図鑑 / 🍽️ わたしの食事 / 🚩 国旗仕分けクイズ</h4><p>食材をえらんでも 読み上げません。文の 🔊 を おしたときだけ 発音します。</p><h4>🎤 ペアで 食事インタビュー</h4><ol><li>相手の名前と He / She を えらぶ</li><li><b>What do you usually eat?</b> と 英語で たずね、こたえを 食材カードで 記録する</li><li>できた しょうかい(She usually eats rice and salmon. / Salmon is from Chile.)を 🔊 で たしかめ、地図で ふるさとを 見る</li></ol><div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。「相手が ふだん 食べているもの」は アプリが 知らないので、<b>たずねないと 埋まりません</b>。産地は 代表的な例で、年によって かわります。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>食材の ふるさとを 世界地図で たしかめ、日本の食と 世界の つながりに 気づく アプリです。</p>' +
+  '<h4>🗺️ 食材のふるさと図鑑 / 🍽️ わたしの食事 / 🚩 国旗仕分けクイズ</h4><p>食材をえらんでも 読み上げません。文の 🔊 を おしたときだけ 発音します。「わたしの食事」では 言ってみたあとに 🎙 ろくおん で じぶんの声と お手本を 聞きくらべられます(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)。</p>' +
+  '<h4>🎤 ペアで 食事インタビュー</h4><ol><li>相手の名前と He / She を えらぶ</li><li><b>What do you usually eat?</b> と 英語で たずね、こたえを 食材カードで 記録する</li><li>できた しょうかい(She usually eats rice and salmon. / Salmon is from Chile.)を 🔊 で たしかめ、地図で ふるさとを 見る</li></ol>' +
+  '<h4>📝 気づきメモ</h4><p>気づいたことを 書きのこせます(この端末の中だけに 保存)。</p>' +
+  '<div class="ah-tip">💡 <b>先生向け:</b> アプリは <b>かってに 読み上げません</b>。🔊 を おしたときだけ 発音します。まず 子どもが 自分の口で 言ってから たしかめる、という順番で つかってください。「相手が ふだん 食べているもの」は アプリが 知らないので、<b>たずねないと 埋まりません</b>。産地は 代表的な例で、年によって かわります。<br>フッタの「⚙️ 先生用」で 食材と 産地を かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
+
 </body>
 </html>
