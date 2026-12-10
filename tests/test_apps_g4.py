@@ -119,8 +119,10 @@ def _(t):
     t.click('#w-pal [data-cid="coat"] .w-fword')
     drag(t, '#w-pal [data-cid="scarf"]', "#w-charstage-wrap .w-charstage", 0.4)
     t.eq(st()["worn"], {"body": "coat", "neck": "scarf"}, "黒板モードで ドラッグ")
-    t.ok(t.js("() => document.querySelector('#w-charstage-wrap .w-slot[data-slot=body] .app-card-art')"
-              ".classList.contains('keyed')"), "keyed が ない")
+    # 紙の白は「外がわから つながる 白だけ」を すかす(できないときは keyed の フィルタに もどる)
+    t.ok(t.js("() => { const a = document.querySelector('#w-charstage-wrap .w-slot[data-slot=body] .app-card-art');"
+              " const i = a.querySelector('img');"
+              " return a.classList.contains('keyed') || !i || i.hasAttribute('data-cut-src'); }"), "白ぬきが ない")
     t.click(".app-board-btn")
     t.click("#btn-dress-done")
     t.page.wait_for_function("() => window.__weatherState().screen === 'play'", timeout=4000)

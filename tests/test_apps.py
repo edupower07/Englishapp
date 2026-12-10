@@ -188,7 +188,8 @@ def _(t):
     t.click_say('#w-pal [data-cid="cap"] .w-say', expect="a cap")
     # 白ぬき フィルタが きいている(キャラの 服)
     f = t.js("() => { const i = document.querySelector('#w-charstage-wrap .w-slot .app-card-art > img');"
-             " return i ? getComputedStyle(i).filter : 'emoji'; }")
+             " if(!i) return 'emoji'; if(i.hasAttribute('data-cut-src')) return 'white-out(cut)';"
+             " return getComputedStyle(i).filter; }")
     t.ok("white-out" in f or f == "emoji", f"白ぬき フィルタが ない: {f}")
     t.check_390()
 

@@ -32,6 +32,7 @@ const PRECACHE = [
   'shared/app-ui.js',
   'shared/demo.html',
   'shared/img/weather-kid.png',
+  'shared/img/weather-kid-girl.png',
   'apps/g3_u1_greetings.html',
   'apps/g3_u2_feelings.html',
   'apps/g3_u3_numbers.html',

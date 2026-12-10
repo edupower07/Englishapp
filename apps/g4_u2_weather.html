@@ -130,12 +130,12 @@ main{ max-width:1300px; margin:0 auto; padding:14px 14px 70px; overflow-x:hidden
    ・キャラクターは 右手を 上げているので、かさ(held)は 左がわ、
      手ぶくろ(hand)は 右がわ。 */
 .w-slot[data-slot="head"]{ top:-4.0%;  left:28.4%; width:51.0%; height:38.2%; }  /* あたま(ぼうし) */
-.w-slot[data-slot="face"]{ top:19.3%; left:38.7%; width:25.5%; height:11.0%; }  /* かお(サングラス) */
-.w-slot[data-slot="neck"]{ top:35.1%; left:40.2%; width:22.5%; height:11.0%; }  /* えりもと(マフラー) */
+.w-slot[data-slot="face"]{ top:16.9%; left:40.4%; width:22.0%; height:16.5%; }  /* かお(サングラス) */
+.w-slot[data-slot="neck"]{ top:32.0%; left:39.4%; width:24.0%; height:18.0%; }  /* えりもと(マフラー) */
 .w-slot[data-slot="body"]{ top:36.3%; left:30.6%; width:41.2%; height:30.9%; }  /* むね(服) */
-.w-slot[data-slot="hand"]{ top:60.4%; left:60.9%; width:19.6%; height:11.8%; }  /* 下げた左手(手ぶくろ) */
+.w-slot[data-slot="hand"]{ top:59.8%; left:61.7%; width:18.0%; height:13.5%; }  /* 下げた左手(手ぶくろ) */
 .w-slot[data-slot="held"]{ top:-1.5%; left:2.2%;  width:33.3%; height:25.0%; }  /* 上げた右手(かさ) */
-.w-slot[data-slot="feet"]{ top:84.0%; left:36.5%; width:29.4%; height:16.2%; }  /* あし(くつ) */
+.w-slot[data-slot="feet"]{ top:80.4%; left:37.2%; width:28.0%; height:21.0%; }  /* あし(くつ) */
 .w-slot.filled{ cursor:pointer; pointer-events:auto; }
 .w-charstage.w-dragover{ box-shadow:0 14px 30px rgba(0,0,0,.16), inset 0 6px 16px rgba(255,255,255,.9), 0 0 0 6px rgba(46,213,115,.5); }
 .w-char-empty-hint{
@@ -395,6 +395,7 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
       <div class="app-btn-row" style="margin-top:14px">
         <button type="button" class="app-big-btn sm outline" id="btn-change-weather">🔁 天気を かえる</button>
         <button type="button" class="app-big-btn sm gray" id="btn-dress-clear">🧺 ぜんぶ ぬぐ</button>
+        <button type="button" class="app-big-btn sm outline" id="btn-kid">👧 女の子に かえる</button>
       </div>
       <div class="app-btn-row" style="margin-top:10px">
         <button type="button" class="app-big-btn green" id="btn-dress-done">できた! ▶</button>
@@ -664,11 +665,26 @@ function wornIds(){ return SLOTS.filter(function(s){ return worn[s]; }).map(func
 /* キャラクターの絵。<img> は スロット(服)の 祖先では なく きょうだいなので、
    服の cutout合成(乗算)は そのまま はたらく。
    絵は 3:4 の 透過PNG。ステージも 3:4 なので ぴったり かさなる。 */
+/* キャラクターは 2人から えらべる(男の子・女の子)。えらんだ子は この端末に おぼえておく。
+   2まいの絵は ポーズと 大きさを そろえてあるので、服の 位置は 同じで よい。 */
+var KIDS = { boy:'../shared/img/weather-kid.png', girl:'../shared/img/weather-kid-girl.png' };
+var kid = 'boy';
+try{ if(localStorage.getItem('g4u2_weather_kid') === 'girl') kid = 'girl'; }catch(e){}
+function kidSrc(){ return KIDS[kid] || KIDS.boy; }
+function setKid(k){
+  kid = (k === 'girl') ? 'girl' : 'boy';
+  try{ localStorage.setItem('g4u2_weather_kid', kid); }catch(e){}
+  var imgs = document.querySelectorAll('.w-kid-img');
+  for(var i = 0; i < imgs.length; i++) imgs[i].src = kidSrc();
+  var b = document.getElementById('btn-kid');
+  if(b) b.textContent = (kid === 'girl') ? '👦 男の子に かえる' : '👧 女の子に かえる';
+}
 function buildCharDoll(){
   var doll = document.createElement('div');
   doll.className = 'w-char';
   var img = document.createElement('img');
-  img.src = '../shared/img/weather-kid.png';
+  img.className = 'w-kid-img';
+  img.src = kidSrc();
   img.alt = '';
   img.decoding = 'async';
   doll.appendChild(img);
@@ -688,6 +704,49 @@ function buildCharStage(readonly){
   });
   return { stage:stage, slots:slots, readonly:!!readonly };
 }
+/* 絵カードの「紙の白」だけを すかす。
+   keyed(明るさで すかす フィルタ)は かんたんだが、黄色い レインコートや 白い Tシャツの
+   ように 明るい色の 服まで うすく なってしまう。ここでは 絵を キャンバスに うつし、
+   絵の わくの 外がわから つながっている 白だけを すかす(ぬりつぶしと 同じ 考え方)。
+   服の 中の 白や 明るい色は 輪郭線に 守られて そのまま のこる。
+   画像を 読めない とき(オフラインの 古い キャッシュ・CORS なし)は keyed の ままに する。 */
+var CUT_CACHE = {};
+var ART_ROWS = 536;   /* これより 下は 4本線と 英単語の 帯 */
+function cutOutPaper(art){
+  var img = art.querySelector('img');
+  if(!img || !img.src) return;
+  var src = img.src;
+  function apply(url){ if(img.src === src || img.getAttribute('data-cut-src') === src){ img.setAttribute('data-cut-src', src); img.src = url; art.classList.remove('keyed'); } }
+  if(CUT_CACHE[src]){ if(CUT_CACHE[src] !== 'x') apply(CUT_CACHE[src]); return; }
+  var probe = new Image();
+  probe.crossOrigin = 'anonymous';
+  probe.onload = function(){
+    try{
+      var w = probe.naturalWidth, h = probe.naturalHeight;
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var g = c.getContext('2d'); g.drawImage(probe, 0, 0);
+      var d = g.getImageData(0, 0, w, h), px = d.data;
+      var rows = Math.min(h, Math.round(ART_ROWS * h / 720));
+      var seen = new Uint8Array(w * rows), stack = [];
+      function white(i){ var o = i * 4; return px[o] > 232 && px[o+1] > 232 && px[o+2] > 232; }
+      function push(x, y){ var i = y * w + x; if(!seen[i] && white(i)){ seen[i] = 1; stack.push(i); } }
+      for(var x = 0; x < w; x++){ push(x, 0); push(x, rows - 1); }
+      for(var y = 0; y < rows; y++){ push(0, y); push(w - 1, y); }
+      while(stack.length){
+        var i = stack.pop(), xx = i % w, yy = (i - xx) / w;
+        if(xx > 0) push(xx - 1, yy); if(xx < w - 1) push(xx + 1, yy);
+        if(yy > 0) push(xx, yy - 1); if(yy < rows - 1) push(xx, yy + 1);
+      }
+      for(var k = 0; k < w * rows; k++) if(seen[k]) px[k * 4 + 3] = 0;
+      for(var k2 = w * rows * 4 + 3; k2 < px.length; k2 += 4) px[k2] = 0;   /* 帯は ぜんぶ すかす */
+      g.putImageData(d, 0, 0);
+      CUT_CACHE[src] = c.toDataURL('image/png');
+      apply(CUT_CACHE[src]);
+    }catch(e){ CUT_CACHE[src] = 'x'; }
+  };
+  probe.onerror = function(){ CUT_CACHE[src] = 'x'; };
+  probe.src = src;
+}
 function fillStage(slots, wornMap){
   SLOTS.forEach(function(s){
     var el = slots[s];
@@ -700,6 +759,7 @@ function fillStage(slots, wornMap){
     var art = cardArt(item.img, item.emoji);
     /* cutout(乗算)ではなく、キットの 白ぬき(keyed = #app-white-out)で 白を すかせる。 */
     art.classList.add('square','tight','keyed');
+    cutOutPaper(art);
     art.style.setProperty('--art-rot', (((s.length * 37 + id.length * 11) % 12) - 6) + 'deg');
     el.appendChild(art);
   });
@@ -1059,6 +1119,8 @@ function pickWeather(w){
    ============================================================ */
 $('btn-change-weather').addEventListener('click', function(){ sfx('tap'); go('weather'); });
 $('btn-dress-clear').addEventListener('click', clearAll);
+$('btn-kid').addEventListener('click', function(){ sfx('tap'); setKid(kid === 'girl' ? 'boy' : 'girl'); });
+setKid(kid);
 $('btn-dress-done').addEventListener('click', function(){
   var ids = wornIds();
   var fb = checkOutfit(currentWeather.id, ids);
