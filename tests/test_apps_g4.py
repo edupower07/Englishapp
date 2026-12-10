@@ -863,3 +863,146 @@ def _(t):
     t.eq(st()["conf"]["mistakes"], 0, "おてつき")
     t.js("() => AppUI.hideCelebrate()")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 7 ジュース・ピザ
+# ================================================================
+def jp_make(t, kind, picks, remove_chip=None):
+    """ジュース / ピザを つくって できあがりまで。picks: 材料 id の ならび"""
+    st = lambda: t.js("() => window.__jpState()")  # noqa: E731
+    t.click("#btn-home")
+    t.click("#mode-" + kind)
+    t.eq(st()["curType"], kind, "種類")
+    t.click("#btn-finish")
+    t.expect_text("#make-msg", "いれてから")
+    for f in picks:
+        t.click(f'#make-pal .j-icard[data-fid="{f}"] .j-iword', wait=60)
+    if remove_chip is not None:
+        t.click("#make-chips .j-chip-x", nth=remove_chip)
+    t.click_say(f'#make-pal .j-icard[data-fid="{picks[0]}"] .j-say')
+    t.expect_no_speech("つくる")
+    made = st()["make"]
+    t.click("#btn-finish")
+    t.page.wait_for_function("() => window.__jpState().screen === 'done'", timeout=4000)
+    t.js("() => AppUI.hideCelebrate()")
+    return made
+
+
+@scenario("g4_u7: ジュース→ピザ→きろく→お店やさん", height=1500)
+def _(t):
+    t.open("apps/g4_u7_juicepizza.html")
+    st = lambda: t.js("() => window.__jpState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    made = jp_make(t, "juice", ["apple", "banana", "apple", "kiwi", "grapes", "grapes"], remove_chip=3)
+    t.eq(made, ["apple", "banana", "apple", "grapes", "grapes"], "ジュースの 材料(kiwi を もどす)")
+    got = t.js("() => [...document.querySelectorAll('#done-list .j-ing-txt')].map(e => e.textContent)")
+    t.eq(got, ["two apples", "one banana", "two grapes"], "ジュースの ことば")
+    t.eq(t.count("#done-vessel .j-ing"), 5, "うつわの 絵")
+    t.click_say("#done-list .j-say", nth=0, expect="two apples")
+    t.click_say("#btn-say-done", expect="This is my original juice!")
+    t.check_390()
+    made = jp_make(t, "pizza", ["tomato", "cheese", "cheese", "corn"])
+    got = t.js("() => [...document.querySelectorAll('#done-list .j-ing-txt')].map(e => e.textContent)")
+    t.eq(got, ["one tomato", "corn", "cheese"], "ピザの ことば")
+    t.click_say("#btn-say-done", expect="This is my original pizza!")
+    t.eq(st()["saved"], 2, "ほぞん")
+    t.click("#btn-to-saved")
+    t.eq(t.count("#saved-grid .j-saved"), 2, "きろく")
+    t.expect_text("#saved-grid .j-saved .j-stxt", "one tomato, corn, cheese")
+    t.click("#saved-grid .j-sdel")
+    t.eq(st()["saved"], 1, "きろくを けす")
+
+    # お店やさん
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    o = st()["order"]
+    t.ok(2 <= len(o) <= 3, f"ちゅうもんカード: {o}")
+    t.eq(t.count("#order-grid .j-ocard"), len(o), "ちゅうもんカードの 絵")
+    t.click("#btn-eye")
+    t.ok(not st()["orderShown"], "かくす")
+    t.click("#btn-eye")
+    t.expect_no_speech("お店やさん")
+    t.click_say('.j-line[data-say="What do you want?"]', expect="What do you want?")
+    t.click_say('.j-line[data-say="Here you are."]', expect="Here you are.")
+    t.click("#btn-serve")
+    t.expect_text("#shop-msg", "まだ なにも")
+    for x in o:
+        for _i in range(x["n"]):
+            t.click(f'#shop-pal .j-icard[data-fid="{x["id"]}"] .j-iword', wait=40)
+    t.click("#btn-serve")
+    t.click("#btn-ok")
+    t.eq(st()["score"], 1, "できた かず")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#btn-next")
+    t.eq(st()["shop"], [], "つぎ")
+    t.click("#shop-type-pizza")
+    t.eq(st()["shopType"], "pizza", "ピザやさん")
+    t.ok(all(x["id"] in ("tomato", "onion", "pepper", "mushroom", "corn", "sausage", "bacon", "cheese") for x in st()["order"]), "ピザの ちゅうもん")
+    t.click('#shop-pal .j-icard[data-fid="onion"] .j-iword')
+    t.click("#btn-serve")
+    t.click("#btn-ng")
+    t.expect_text("#shop-msg", "もう いちど")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u7: 新部品(ろくおん・黒板・使い方)", mic=True, height=1500)
+def _(t):
+    t.open("apps/g4_u7_juicepizza.html")
+    help_and_board(t)
+    # 黒板モード(ズーム)でも 乗算合成が 生きている(祖先に transform / filter / opacity / z-index が ない)
+    jp_make(t, "pizza", ["tomato", "tomato", "cheese"])
+    bad = t.js("""() => { const out = [];
+        document.querySelectorAll('#done-vessel .app-card-art.cutout').forEach(a => {
+          for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
+            const s = getComputedStyle(e);
+            if (s.transform !== 'none' || s.filter !== 'none' || +s.opacity < 1 ||
+                (s.zIndex !== 'auto' && s.position !== 'static')) { out.push(e.className || e.tagName); break; }
+          } });
+        return out; }""")
+    t.eq(bad, [], "cutout の 祖先が スタッキングを つくる")
+    t.click(".app-board-btn")
+    rec_roundtrip(t, "#rec-done")
+    log = t.click_say("#rec-done .app-rec-model")
+    t.eq(log, ["This is my original pizza!", "two tomatoes", "cheese"], "お手本")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u7: 先生用せってい(くだもの・トッピングを かえる)", height=1500)
+def _(t):
+    t.open("apps/g4_u7_juicepizza.html")
+    st = lambda: t.js("() => window.__jpState()")  # noqa: E731
+    t.js("""() => localStorage.setItem('g4u7_juice_pizza_makes', JSON.stringify([
+        { id:1, at:'2026-12-01T00:00:00Z', type:'juice', list:['melon','melon','apple'] }]))""")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u7_juicepizza', l:{
+        fruits:[ ['apple'], ['lemon', 'lemon.jpg', '🍋', '', '#fff200'], ['cherry', '', '🍒', '', 'red'] ],
+        toppings:[ ['cheese'], ['ham', 'ham.jpg', '🍖', 'ham', 'false'], ['potato', '', '🥔'] ] } })""")
+    t.open("apps/g4_u7_juicepizza.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-saved")
+    t.expect_text("#saved-grid .j-stxt", "one apple, two melons")   # けされた melon も のこる
+    t.eq(t.count("#saved-grid .j-ing"), 3, "けされた くだものの 絵")
+    t.click("#btn-saved-juice")
+    t.eq(t.js("() => [...document.querySelectorAll('#make-pal .j-icard')].map(c => c.dataset.fid)"),
+         ["apple", "lemon", "cherry"], "くだもの")
+    for f in ["lemon", "cherry", "cherry"]:
+        t.click(f'#make-pal .j-icard[data-fid="{f}"] .j-iword', wait=40)
+    color = t.js("() => document.querySelector('#make-vessel .j-liquid').style.background")
+    t.ok(color.startswith("rgb("), f"ジュースの 色: {color}")
+    t.click("#btn-finish")
+    t.page.wait_for_function("() => window.__jpState().screen === 'done'", timeout=4000)
+    t.js("() => AppUI.hideCelebrate()")
+    t.eq(t.js("() => [...document.querySelectorAll('#done-list .j-ing-txt')].map(e => e.textContent)"),
+         ["one lemon", "two cherries"], "ジュースの ことば")
+    made = jp_make(t, "pizza", ["ham", "ham", "potato", "potato"])
+    t.eq(made, ["ham", "ham", "potato", "potato"], "ピザ")
+    t.eq(t.js("() => [...document.querySelectorAll('#done-list .j-ing-txt')].map(e => e.textContent)"),
+         ["ham", "two potatoes"], "ピザの ことば")
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    for _i in range(5):
+        t.ok(all(x["id"] in ("apple", "lemon", "cherry") for x in st()["order"]), f"ちゅうもん: {st()['order']}")
+        t.click("#btn-neworder")
+    t.expect_no_speech("最後")
