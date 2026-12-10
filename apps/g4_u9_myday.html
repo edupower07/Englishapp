@@ -300,7 +300,8 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
 <!-- ============ ぶんを つくる シート ============ -->
 <div class="m-sheetback" id="sheet-back"></div>
 <div class="m-sheet" id="sheet" role="dialog" aria-modal="true" aria-label="ぶんを つくる" style="display:none">
-  <div class="m-sheet-in">
+  <!-- 黒板モードでは 中身を 大きく(.app-board-zoom)。シート自体は 画面の 下に 固定・はみ出す ぶんは シートの 中で スクロール -->
+  <div class="m-sheet-in app-board-zoom">
     <div class="m-sheet-h">
       <span class="m-sheet-t"><span aria-hidden="true">✏️</span><span id="sheet-title">ぶんを つくる</span></span>
       <button type="button" class="app-nav-btn app-nav-ghost" id="sheet-close">とじる</button>

@@ -1916,12 +1916,41 @@
      window.APPUI_NO_SW = true のときは 何もしない。
      ============================================================ */
   var _kitSrc = (document.currentScript && document.currentScript.src) || '';
+  /* ローカル開発(localhost / 127.0.0.1 など)では sw.js を 登録しない。
+     cache-first なので、開発中に 古い ファイルが 出て 混乱する ため。
+     前に 登録された ものが あれば 外して、アプリ本体の 入れ物も 消す(絵カードの 入れ物は のこす)。
+     開発中に オフラインを ためしたいときは window.APPUI_SW = true か localStorage['appui:sw'] = 'on' か URL に ?sw=1。 */
+  function isDevHost() {
+    var h = String(global.location.hostname || '');
+    return h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]' || h === '::1' || /\.localhost$/.test(h);
+  }
+  function swForced() {
+    if (global.APPUI_SW === true) return true;
+    try { if (/[?&]sw=1(&|$)/.test(global.location.search)) return true; } catch (e) {}
+    try { return global.localStorage.getItem('appui:sw') === 'on'; } catch (e) { return false; }
+  }
+  function unregisterDevSW(scope) {
+    try {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) {
+          var u = (r.active || r.waiting || r.installing || {}).scriptURL || '';
+          if (/\/sw\.js(\?|$)/.test(u) && (!scope || r.scope.indexOf(scope) === 0)) r.unregister();
+        });
+      }).catch(function () {});
+      if (global.caches && caches.keys) {
+        caches.keys().then(function (keys) {
+          keys.forEach(function (k) { if (k.indexOf('englishapp-app-') === 0) caches.delete(k); });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
   function registerSW() {
     try {
       if (global.APPUI_NO_SW) return false;
       if (!('serviceWorker' in navigator)) return false;
       if (!/^https?:$/.test(global.location.protocol)) return false;
       if (!_kitSrc || !/\/shared\/app-ui\.js(\?|$)/.test(_kitSrc)) return false;
+      if (isDevHost() && !swForced()) { unregisterDevSW(new URL('../', _kitSrc).href); return false; }
       var swUrl = new URL('../sw.js', _kitSrc).href;
       var scope = new URL('../', _kitSrc).href;
       var go = function () { navigator.serviceWorker.register(swUrl, { scope: scope }).catch(function () {}); };

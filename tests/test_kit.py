@@ -306,11 +306,17 @@ def _(t):
     t.eq(sorted(listed - actual), [], "sw.js に あるが 実在しない アプリ")
     for f in re.findall(r"'((?:shared|apps)/[^']+)'", src):
         t.ok((ROOT / f).exists(), f"{f} が ない")
+    # shared/ の 画像・ポータルの ページも ぜんぶ のっている
+    imgs = {p.relative_to(ROOT).as_posix() for p in (ROOT / "shared" / "img").glob("*") if p.is_file()}
+    for f in sorted(imgs) + ["index.html", "cards.html", "teachers.html", "shared/app-ui.js", "shared/app-ui.css"]:
+        t.ok(f"'{f}'" in src, f"sw.js の PRECACHE に {f} が ない")
     t.ok(re.search(r"const VERSION = 'v\d+'", src), "VERSION が ない")
 
 
 @scenario("kit: オフラインでも 一度 ひらいた アプリが ひらける", sw=True)
 def _(t):
+    # テストの サーバは 127.0.0.1(ローカル開発)なので、sw.js を 登録させる 印を つける
+    t.ctx.add_init_script("window.APPUI_SW = true;")
     t.open("index.html", wait=300)
     t.page.wait_for_function("() => navigator.serviceWorker && navigator.serviceWorker.controller !== undefined", timeout=5000)
     t.js("() => navigator.serviceWorker.ready")
@@ -506,3 +512,19 @@ def _(t):
     t.open(DEMO + "#cfg=" + enc)
     t.eq(t.js("() => __cfg.list('lines')[0].talk.length"), 300, "multiline の 上限")
     t.expect_no_speech("config")
+
+
+@scenario("kit: ローカル開発(127.0.0.1)では sw.js を 登録せず、前の 登録を 外す", sw=True)
+def _(t):
+    # まず 強制で 登録させて(前に 登録された 状態を つくる)…
+    t.open("apps/g6_u1_profile.html?sw=1", wait=300)
+    t.page.wait_for_function("async () => (await navigator.serviceWorker.getRegistrations()).length > 0", timeout=8000)
+    t.page.wait_for_function("async () => (await caches.keys()).some(k => k.startsWith('englishapp-app-'))", timeout=15000)
+    # …印なしで ひらくと 外れて、アプリの 入れ物も 消える
+    t.open("apps/g6_u1_profile.html", wait=300)
+    t.page.wait_for_function("async () => (await navigator.serviceWorker.getRegistrations()).length === 0", timeout=8000)
+    t.page.wait_for_function("async () => !(await caches.keys()).some(k => k.startsWith('englishapp-app-'))", timeout=8000)
+    t.ok(t.js("() => AppUI.registerSW()") is False, "registerSW が 127.0.0.1 で 登録する")
+    t.open("index.html", wait=600)
+    t.eq(t.js("async () => (await navigator.serviceWorker.getRegistrations()).length"), 0, "index.html が 登録した")
+    t.allow_errors()

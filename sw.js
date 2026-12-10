@@ -6,6 +6,8 @@
    ・ためたものを すぐ 出し(cache-first)、うらで 新しいものを とりにいく
      (つぎに ひらいたときに 新しく なる)。
    ・登録は shared/app-ui.js と index.html から(file:// では 登録しない)。
+   ・ローカル開発(localhost / 127.0.0.1)では 登録しない(前の 登録は 外す)。
+     開発中に ためすときは URL に ?sw=1 か localStorage['appui:sw'] = 'on'。
 
    ★ 更新の 手順(README「オフライン対応」も 見てね)
      1. アプリや shared/ を なおしたら、下の VERSION を 1つ あげる
@@ -15,7 +17,7 @@
    ============================================================ */
 'use strict';
 
-const VERSION = 'v1';
+const VERSION = 'v2';   // 2026.12 キットの 仕上げ(先生用ボタン・lang・boardMode の 通知 など)
 const PREFIX = 'englishapp-';
 const CACHE = PREFIX + 'app-' + VERSION;      // アプリ本体(VERSION ごとに 作りなおす)
 const IMG_CACHE = PREFIX + 'img-v1';           // 絵カード・フォント(VERSION を あげても のこす)

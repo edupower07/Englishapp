@@ -1482,6 +1482,16 @@ def _(t):
     t.click(".app-board-btn")
     t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
     t.click("#mode-build")
+    # 下から 出る シート(main の 外)も 黒板モードで 大きく なり、画面から はみ出さない
+    t.page.locator("#pool .m-pcard").first.click()
+    t.wait(400)
+    sh = t.js("""() => { const s = document.getElementById('sheet'), ok = document.getElementById('sheet-ok').getBoundingClientRect();
+        return { z: AppUI.zoomOf('#sheet-ok'), bottom: ok.bottom, vh: innerHeight, sw: document.documentElement.scrollWidth,
+                 vw: innerWidth, ssw: s.scrollWidth - s.clientWidth }; }""")
+    t.eq(sh["z"], 1.3, "シートが 大きく ならない")
+    t.ok(sh["bottom"] <= sh["vh"] + 1 and sh["sw"] <= sh["vw"] + 1 and sh["ssw"] <= 1, f"シートが はみ出す: {sh}")
+    t.click("#sheet-close")
+    t.wait(300)
     for en in ["I get up.", "I wash my face.", "I eat breakfast.", "I go to school."]:
         md_add(t, en)
     # 黒板モード(ズーム)でも ⠿ ドラッグで ならべかえ られる。うごかしている 行は ゆびに ついてくる

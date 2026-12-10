@@ -314,10 +314,29 @@ document.getElementById("pdq-grid").innerHTML = PDQ.map(p => `
 render("all");
 </script>
 <script>
-/* オフライン対応: ポータルを ひらいたときに sw.js を 登録して、全アプリを ためておく(file:// では 何もしない) */
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+/* オフライン対応: ポータルを ひらいたときに sw.js を 登録して、全アプリを ためておく(file:// では 何もしない)。
+   ローカル開発(localhost / 127.0.0.1)では 登録せず、前の 登録と アプリの 入れ物を 消す(古い ファイルが 出ないように)。
+   開発中に ためすときは ?sw=1 か localStorage['appui:sw'] = 'on'(shared/app-ui.js の registerSW と 同じ 約束) */
+(function () {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  var h = location.hostname;
+  var dev = h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]' || h === '::1' || /\.localhost$/.test(h);
+  var forced = window.APPUI_SW === true || /[?&]sw=1(&|$)/.test(location.search);
+  try { forced = forced || localStorage.getItem('appui:sw') === 'on'; } catch (e) {}
+  if (dev && !forced) {
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+      regs.forEach(function (r) {
+        var u = (r.active || r.waiting || r.installing || {}).scriptURL || '';
+        if (/\/sw\.js(\?|$)/.test(u)) r.unregister();
+      });
+    }).catch(function () {});
+    if (window.caches) caches.keys().then(function (ks) {
+      ks.forEach(function (k) { if (k.indexOf('englishapp-app-') === 0) caches.delete(k); });
+    }).catch(function () {});
+    return;
+  }
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
-}
+})();
 </script>
 </body>
 </html>
