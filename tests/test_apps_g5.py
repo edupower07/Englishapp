@@ -1,0 +1,161 @@
+"""5年生の アプリ(と Small Talk の 新部品)の 操作シナリオ。
+
+どの シナリオも 次を たしかめる:
+  - 画面を すすめても、🔊 / data-say 以外で 勝手に しゃべらない
+  - 🔊 を おすと 期待した 英文を 読む
+  - 390px 幅で 横スクロールしない
+  - JS エラーが 出ない(harness が 自動で 見る)
+"""
+from harness import scenario
+
+
+def rec_roundtrip(t, box, n_model=None):
+    """ろくおん → とめる → お手本🔊 を とおす(mic=True の シナリオで)"""
+    t.expect_visible(f"{box} .app-rec")
+    t.click(f"{box} .app-rec-btn", wait=300)
+    t.page.wait_for_function(f"() => document.querySelector('{box} .app-rec').dataset.state === 'recording'", timeout=4000)
+    t.wait(400)
+    t.click(f"{box} .app-rec-btn", wait=400)
+    t.page.wait_for_function(f"() => !document.querySelector('{box} .app-rec-play').disabled", timeout=4000)
+    if n_model is not None:
+        log = t.click_say(f"{box} .app-rec-model")
+        t.eq(len(log), n_model, "お手本の 文の 数")
+        return log
+
+
+def board_and_help(t, help_sel, must=("先生用",)):
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board || ''"), "", "黒板モード off")
+    t.click(help_sel)
+    t.expect_visible(".app-help-modal.show")
+    for m in must:
+        t.expect_text(".app-help-body", m)
+    t.page.keyboard.press("Escape")
+    t.wait(250)
+
+
+def cfg_open(t, path, app_id, lists):
+    """先生用せっていの URL を つくって ひらく。lists は { key: [ [en, img, emoji, …], … ] }"""
+    t.open(path)
+    enc = t.js("(a) => AppUI.codec.encode({ v:1, a:a[0], l:a[1] })", [app_id, lists])
+    t.open(path + "#cfg=" + enc)
+    t.ok(t.js("() => !!document.querySelector('.app-cfg-btn')"), "⚙️ 先生用 ボタンが ない")
+    t.expect_text(".app-cfg-btn", "使用中")
+
+
+# ================================================================
+# 5年 Unit 1 名前スペリング&自己紹介カード
+# ================================================================
+def g5u1_card(t):
+    t.open("apps/g5_u1_spelling.html")
+    t.expect_no_speech("起動")
+    t.click("#mode-card")
+    t.ok(t.js("() => document.getElementById('btn-make').disabled"), "はじめから つくれる")
+    t.fill("#name-input", "saTo shi")
+    t.eq(t.count("#spell-row .spell-letter"), 7, "文字ボタン")
+    t.click_say("#spell-row .spell-letter", nth=0, expect="S")
+    t.click_say("#btn-spell", expect="S")
+    t.wait(7 * 780)                    # 1文字ずつ つづけて 読む(ボタンを おしたので よい)
+    t.eq(t.spoken(), list("ATOSHI"), "スペルを 通しで")
+    t.reset_speech()
+    t.click('#chips-color .chip[data-en="blue"]')
+    t.click('#chips-sport .chip[data-en="tennis"]')
+    t.click('#chips-food .chip[data-en="sushi"]')
+    t.expect_no_speech("えらぶ")
+    t.click("#btn-make")
+
+
+@scenario("g5_u1: カードづくり→スペリングクイズ")
+def _(t):
+    g5u1_card(t)
+    t.expect_text("#card-name", "Satoshi")
+    t.expect_text("#card-spell", "S - A - T - O - S - H - I")
+    lines = t.js("() => [...document.querySelectorAll('#card-lines .m-line .txt')].map(e => e.textContent)")
+    t.eq(lines, ["Hello. I'm Satoshi.", "S-A-T-O-S-H-I. Satoshi.", "I like blue.", "I like tennis.",
+                 "I like sushi.", "Nice to meet you!"], "カードの 文")
+    t.expect_no_speech("カード かんせい")
+    t.click_say("#card-lines .m-line .say", nth=3, expect="I like tennis.")
+    t.eq(t.count("#card-likes .ml-item"), 3, "すきなもの 3つ")
+    t.check_390()
+    t.click("#btn-again")
+    t.ok(not t.visible("#step-done"), "えらび直す で かくれない")
+
+    t.click("#btn-home")
+    t.click("#mode-quiz")
+    t.ok(t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "お題が かくれていない")
+    t.expect_text("#btn-mask", "👀 見る")
+    t.click("#btn-mask")
+    t.ok(not t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "👀 で 見えない")
+    t.expect_text("#btn-mask", "🙈 かくす")
+    t.click("#btn-mask")
+    t.ok(t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "🙈 で かくれない")
+    t.click("#btn-mask")
+    t.wait(4300)
+    t.ok(t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "4秒で かくれない")
+    t.expect_text("#btn-mask", "👀 見る")
+    target = t.js("() => document.getElementById('quiz-target').textContent")
+    t.ok(target.isalpha() and target.isupper(), f"お題が へん: {target}")
+    t.ok(not t.visible("#quiz-after"), "こたえあわせ前に お手本")
+    t.fill("#quiz-answer", target.lower())
+    t.click("#btn-check")
+    t.ok(t.js("() => document.getElementById('quiz-judge').classList.contains('ok')"), "せいかい に ならない")
+    t.eq(t.text("#sc-ok"), "1", "せいかい数")
+    t.eq(t.text("#sc-combo"), "1", "れんぞく")
+    t.click_say("#btn-quiz-say", expect=", ".join(target))
+    t.click("#btn-next")
+    t.eq(t.text("#quiz-judge"), "", "判定が のこる")
+    t.ok(t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "つぎの お題が 見えている")
+    t.fill("#quiz-answer", "zzz")
+    t.click("#btn-check")
+    t.ok(t.js("() => document.getElementById('quiz-judge').classList.contains('ng')"), "まちがいに ならない")
+    t.eq(t.text("#sc-total"), "2", "出した問題")
+    t.eq(t.text("#sc-combo"), "0", "れんぞく リセット")
+    t.click("#btn-deck-mine")
+    t.eq(t.js("() => document.getElementById('quiz-target').textContent"), "SATOSHI", "じぶんの名前")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g5_u1: 名前なしで じぶんの名前クイズ")
+def _(t):
+    t.open("apps/g5_u1_spelling.html")
+    t.click("#mode-quiz")
+    t.click("#btn-deck-mine")
+    t.expect_text("#quiz-target", "カードづくり")
+    t.ok(not t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "説明が かくれる")
+    t.click("#btn-mask")
+    t.expect_text("#btn-mask", "👀 見る")
+    t.click("#btn-deck-names")
+    t.ok(t.js("() => document.getElementById('quiz-target').classList.contains('masked')"), "お題が 見えている")
+
+
+
+@scenario("g5_u1: 新部品(ろくおん・先生用せってい・黒板・使い方)", mic=True)
+def _(t):
+    g5u1_card(t)
+    rec_roundtrip(t, "#rec-card", n_model=6)
+    board_and_help(t, "#btn-help", must=("先生用", "ろくおん"))
+    t.eq(t.count("#btn-app-help"), 0, "使い方ボタンが 2つ")
+    t.expect_no_speech("新部品")
+    cfg_open(t, "apps/g5_u1_spelling.html", "g5_u1_spelling", {
+        "color": [["red"], ["brown"], ["sky blue", "#87ceeb"]],
+        "names": [["Mei-Li"], ["KAI"]]})
+    t.click("#mode-card")
+    t.eq(t.js("() => [...document.querySelectorAll('#chips-color .chip')].map(c => c.dataset.en)"),
+         ["red", "brown", "sky blue"], "色の リスト")
+    t.eq(t.js("() => getComputedStyle(document.querySelector('#chips-color .chip[data-en=brown] .sw')).backgroundColor"),
+         "rgb(165, 42, 42)", "色名で 色が つく")
+    t.eq(t.count("#chips-sport .chip"), 6, "スポーツは さいしょの まま")
+    t.click("#btn-home")
+    t.click("#mode-quiz")
+    seen = set()
+    for _ in range(4):
+        seen.add(t.js("() => document.getElementById('quiz-target').textContent"))
+        t.click("#btn-next")
+    t.eq(seen, {"MEILI", "KAI"}, "クイズの 名前が 先生の リストに")
+    t.click(".app-cfg-btn")
+    t.eq(t.count(".app-cfg-modal.show .app-cfg-sec"), 4, "先生用パネルの リスト")
+    t.page.keyboard.press("Escape")
+    t.check_390()
