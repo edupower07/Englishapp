@@ -632,7 +632,10 @@ function startChipDrag(e, dayIdx, itemIdx){
   var row = rows[itemIdx];
   if(!row) return;
   var rects = rows.map(function(r){ return r.getBoundingClientRect(); });
-  chipDrag = { day:dayIdx, from:itemIdx, to:itemIdx, startY:e.clientY, rows:rows, rects:rects, row:row, step:rects[itemIdx].height + 7 };
+  /* 黒板モード(CSS zoom)では rect が ズーム後の 大きさ。translateY は CSS px なので z で わる */
+  var z = (row.offsetHeight > 0) ? (rects[itemIdx].height / row.offsetHeight) : 1;
+  if(!(z > 0)) z = 1;
+  chipDrag = { day:dayIdx, from:itemIdx, to:itemIdx, startY:e.clientY, rows:rows, rects:rects, row:row, step:rects[itemIdx].height + 7 * z, z:z };
   row.classList.add('dragging');
   try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(err){}
   window.addEventListener('pointermove', onChipDrag);
@@ -644,7 +647,7 @@ function onChipDrag(e){
   if(!chipDrag) return;
   var d = chipDrag;
   var dy = e.clientY - d.startY;
-  d.row.style.transform = 'translateY(' + dy + 'px)';
+  d.row.style.transform = 'translateY(' + (dy / d.z) + 'px)';
   var cy = d.rects[d.from].top + d.rects[d.from].height / 2 + dy;
   var to = d.from;
   for(var k = 0; k < d.rects.length; k++){
@@ -660,7 +663,7 @@ function onChipDrag(e){
       var shift = 0;
       if(d.from < to && idx > d.from && idx <= to) shift = -d.step;
       else if(d.from > to && idx >= to && idx < d.from) shift = d.step;
-      r.style.transform = shift ? ('translateY(' + shift + 'px)') : '';
+      r.style.transform = shift ? ('translateY(' + (shift / d.z) + 'px)') : '';
     });
   }
 }

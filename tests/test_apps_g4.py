@@ -345,11 +345,26 @@ def _(t):
     t.open("apps/g4_u3_days.html")
     help_and_board(t)
     days_build(t)          # 黒板モードの まま つくる(ドラッグも)
+    # 黒板モード: 月曜の チップを ドラッグで ならべかえ(うごかしている チップは ゆびに ついてくる)
+    chip = t.page.locator('#week-grid .d-day[data-day="0"] .d-chip').nth(0)
+    b0 = chip.bounding_box()
+    sx, sy = b0["x"] + b0["width"] / 3, b0["y"] + b0["height"] / 2
+    t.page.mouse.move(sx, sy)
+    t.page.mouse.down()
+    for k in range(1, 4):
+        t.page.mouse.move(sx, sy + 10 * k)
+    t.wait(250)   # transform の transition(.12s)を まつ
+    moved = t.page.locator('#week-grid .d-day[data-day="0"] .d-chip').nth(0).bounding_box()["y"] - b0["y"]
+    t.ok(abs(moved - 30) < 6, f"ドラッグ中の チップが ゆびと ずれる: {moved}px")
+    t.page.mouse.move(sx, sy + b0["height"] * 1.5)
+    t.page.mouse.up()
+    t.wait(200)
+    t.eq(t.js("() => window.__daysState().week[0]"), ["piano", "soccer"], "黒板モードで ならべかえ")
     t.click(".app-board-btn")
     t.click("#btn-present")
     rec_roundtrip(t, "#rec-present")
     log = t.click_say("#rec-present .app-rec-model")
-    t.eq(log, ["I play soccer on Mondays.", "I play the piano on Mondays.", "I read books on Fridays."], "お手本")
+    t.eq(log, ["I play the piano on Mondays.", "I play soccer on Mondays.", "I read books on Fridays."], "お手本(ならべかえ後)")
     t.check_390()
     t.expect_no_speech("最後")
 
