@@ -17,12 +17,6 @@ body{
   font-family:'M PLUS Rounded 1c',sans-serif;background:var(--bg);color:var(--ink);
   min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none;
 }
-header{
-  background:rgba(255,255,255,.95);padding:8px 16px;display:flex;justify-content:space-between;align-items:center;
-  box-shadow:0 4px 15px rgba(0,0,0,.05);position:sticky;top:0;z-index:50;gap:8px;flex-wrap:wrap;
-}
-header h1{font-size:1.02rem;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header h1 .u{font-size:.7rem;color:#fff;background:var(--primary);padding:2px 10px;border-radius:50px}
 .nav-btn{
   background:#636e72;color:#fff;border:none;padding:8px 16px;border-radius:50px;font-weight:700;cursor:pointer;
   font-family:inherit;font-size:.8rem;box-shadow:var(--shadow);transition:.2s;min-height:44px;
@@ -153,11 +147,11 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
 <body>
 
 
-<header>
-  <h1>🗺️ 道案内マップアプリ <span class="u">5年生 道案内</span></h1>
-  <div style="display:flex;gap:8px">
-    <button class="nav-btn" id="btn-home">モードせんたく</button>
-    <a class="nav-btn" href="../index.html" style="background:#b2bec3;color:#2d3436;display:inline-flex;align-items:center">ポータルへ</a>
+<header class="app-header">
+  <h1>🗺️ 道案内マップアプリ <span class="app-unit-badge">5年 道案内</span></h1>
+  <div class="app-header-actions">
+    <button type="button" class="app-nav-btn" id="btn-home">モードせんたく</button>
+    <a class="app-nav-btn" href="../index.html">ポータルへ</a>
   </div>
 </header>
 
@@ -253,6 +247,8 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
           <button class="big-btn" id="btn-next" style="background:var(--blue)">つぎのお題 🎲</button>
         </div>
         <div class="msg" id="msg"></div>
+        <!-- 道案内チャレンジ: じぶんの声で 道案内を ろくおんして お手本(🔊)と くらべる(マイクが ない 端末では 出ない) -->
+        <div id="rec-route" class="hidden"></div>
       </div>
     </div>
   </section>
@@ -264,12 +260,18 @@ footer{text-align:center;padding:20px;color:#b2bec3;font-size:.75rem;font-weight
 <script src="../shared/app-ui.js"></script>
 <script>
 // ============================================================
-// データ(教師向け:ここを書きかえると内容を変更できます)
+// データ(教師向け:建物の リストは フッタの「⚙️ 先生用」から かえて、
+// URL と QR で くばれます。マップ番号の 町は 建物の リストから きまるので、
+// ペアで あそぶときは 2人とも 同じ せってい URL を ひらいてください)
 // ============================================================
 const IMG_BASE = "https://edupower07.github.io/PictureDictionary/images/";
 const W = 6, H = 6; // マップのマス数
 
-const BUILDINGS = [
+const CFG = AppUI.config({
+  id: "g5_u5_map",
+  title: "道案内マップ",
+  lists: {
+    building: { label: "建物(the の あと)", min: 4, max: 16, items: [
   { id:"post",    en:"post office", img:"post office.jpg",       emoji:"🏣" },
   { id:"hospital",en:"hospital",     img:"hospital.jpg",          emoji:"🏥" },
   { id:"station", en:"station",           img:"station.jpg",           emoji:"🚉" },
@@ -282,7 +284,14 @@ const BUILDINGS = [
   { id:"flower",  en:"flower shop",         img:"flower shop.jpg",       emoji:"💐" },
   { id:"rest",    en:"restaurant",     img:"restaurant.jpg",        emoji:"🍽️" },
   { id:"fire",    en:"fire station", img:"fire station.jpg",      emoji:"🚒" },
-];
+    ]}
+  }
+});
+/* 先生が 足した 建物には id が ないので 英語から つくる(マップコードで つかうので 英小文字だけ) */
+const BUILDINGS = CFG.list("building").map(b => Object.assign(b, {
+  id: b.id || String(b.en).toLowerCase().replace(/[^a-z]/g, "") || "b",
+  img: b.img || "", emoji: b.emoji || "❓"
+}));
 
 // はじめから入っているマップ(x,y は 0はじまり、y=0 が上)
 const DEFAULT_MAP = [
@@ -318,6 +327,11 @@ let walker = { x: START.x, y: START.y, dir: 0 }; // dir: 0=上 1=右 2=下 3=左
 
 try{ customTown = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_MAP.map(b => ({...b})); }
 catch(e){ customTown = DEFAULT_MAP.map(b => ({...b})); }
+/* 先生用せっていで けされた 建物は じぶんの町から のぞく(空に なったら はじめの 町) */
+const hasB = t => t && BUILDINGS.some(b => b.id === t.id);
+if(!Array.isArray(customTown)) customTown = [];
+customTown = customTown.filter(hasB);
+if(!customTown.length) customTown = DEFAULT_MAP.filter(hasB).map(b => ({...b}));
 try{ mapNo = localStorage.getItem("g5_map_no_v1") || "1"; }catch(e){}
 
 const $ = id => document.getElementById(id);
@@ -352,6 +366,7 @@ function presetTown(n){
 }
 function applyMap(){
   town = (mapNo === "own") ? customTown : presetTown(+mapNo);
+  if(!town.length) town = presetTown(1);   /* 建物の ない じぶんの町では あそべないので */
   try{ localStorage.setItem("g5_map_no_v1", mapNo); }catch(e){}
 }
 function buildMapSelect(){
@@ -414,6 +429,8 @@ function updateFacing(){
     if(cell) cell.classList.add("facing");
   }
 }
+/* 画面の 向き・大きさが かわったら キャラクターの 位置を マスに あわせなおす */
+window.addEventListener("resize", () => placeWalker(false));
 function resetWalker(){
   walker = { x: START.x, y: START.y, dir: 0 };
   placeWalker(false);
@@ -510,6 +527,8 @@ function finishRun(){
   }
 }
 $("btn-run").addEventListener("click", run);
+/* じぶんの声で 道案内を ろくおん → さいせい → お手本(組み立てた 道案内の 🔊)と 聞きくらべ */
+AppUI.recorder("#rec-route", { model: () => program.length ? program.map(b => BLOCK_INFO[b].en) : [] });
 /* お題を 英語で 聞きなおす */
 $("btn-quest-say").addEventListener("click", function(){
   var t = $("quest-en").textContent.trim();
@@ -586,12 +605,10 @@ function newPair(){
   const seed = (mapNo === "own" ? 999 : +mapNo) * 1000 + pairRound * 13;
   const rnd = mulberry32(seed);
   goal = bOf(town[Math.floor(rnd() * town.length)].id);
-  peeking = false;
-  renderPairQuest();
+  pk.close();
   document.querySelectorAll(".cell").forEach(c => c.classList.remove("goal-flash"));
 }
 function renderPairQuest(){
-  $("btn-peek").textContent = peeking ? "🙈 かくす" : "👀 見る";
   if(peeking){
     questVisual(goal);
     $("quest-en").textContent = goal.en;
@@ -602,7 +619,12 @@ function renderPairQuest(){
     $("quest-ja").textContent = `あんない役だけ「見る」をおして たしかめよう [お題 ${pairRound}]`;
   }
 }
-$("btn-peek").addEventListener("click", () => { peeking = !peeking; renderPairQuest(); });
+/* あんない役の のぞき見: 👀 で 4秒だけ 見えて、もういちど おしても かくれる(AppUI.peek) */
+const pk = AppUI.peek({
+  button: "#btn-peek", toggle: true, initial: "none",
+  enabled: () => mode === "pair" && !!goal,
+  render: open => { peeking = open; renderPairQuest(); }
+});
 $("walk-btns").addEventListener("click", e => {
   const btn = e.target.closest(".block-btn"); if(!btn) return;
   const w = btn.dataset.w;
@@ -728,6 +750,7 @@ function enterMode(m){
   $("btn-clear").classList.toggle("hidden", m === "pair");
   $("btn-arrived").classList.toggle("hidden", m !== "pair");
   $("btn-peek").classList.toggle("hidden", m !== "pair");
+  $("rec-route").classList.toggle("hidden", m !== "challenge");
   $("scr-mode").classList.add("hidden");
   $("scr-play").classList.remove("hidden");
   if(m === "challenge") newChallenge();
@@ -743,6 +766,7 @@ document.querySelectorAll(".mode-card").forEach(c =>
   c.addEventListener("click", () => enterMode(c.dataset.mode)));
 $("btn-home").addEventListener("click", () => {
   speechSynthesis.cancel(); running = false;
+  if(peeking) pk.close();
   $("scr-play").classList.add("hidden");
   $("scr-mode").classList.remove("hidden");
 });
@@ -753,37 +777,19 @@ applyMap();
 drawGrid();
 </script>
 
-<style>
-#app-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;justify-content:center;align-items:center;padding:16px}
-#app-help-overlay.ah-hidden{display:none}
-.ah-box{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:22px 24px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#2d3436;text-align:left;touch-action:pan-y}
-.ah-box h3{font-size:1.08rem;font-weight:800;margin:0 0 8px;color:#e17055}
-.ah-box h4{font-size:.9rem;font-weight:800;margin:12px 0 4px}
-.ah-box p,.ah-box li{font-size:.85rem;font-weight:600;line-height:1.9;margin:0}
-.ah-box ol,.ah-box ul{padding-left:1.4em;margin:4px 0}
-.ah-close{position:absolute;top:10px;right:10px;background:#dfe6e9;border:none;width:34px;height:34px;border-radius:50%;font-weight:800;font-size:1rem;cursor:pointer;color:#636e72;font-family:inherit}
-.ah-tip{background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:8px 12px;font-size:.8rem;font-weight:700;margin-top:10px;line-height:1.8}
-#btn-app-help{background:#546de5;color:#fff;border:none;padding:8px 14px;border-radius:50px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.8rem;min-height:44px;box-shadow:0 4px 10px rgba(0,0,0,.08);white-space:nowrap}
-</style>
-<div id="app-help-overlay" class="ah-hidden">
-  <div class="ah-box">
-    <button class="ah-close" id="app-help-close">✕</button>
-    <h3>❓ このアプリの使い方</h3>
-    <p>道案内の表現をつかって、町を案内し合うアプリです。</p><h4>あそびかた</h4><ol><li>さいしょに<b>マップ番号</b>をえらぼう(ペアの人と同じ番号にすると同じ町になるよ)</li><li>「道案内チャレンジ」:お題の場所まで指示ブロックで案内</li><li>「どこにつくかな?」:聞こえた道案内から、つく場所をよそう</li><li>「ペアで道案内」:あんない役だけがひみつの場所を見て、<b>じぶんの英語</b>で案内。歩く役は⬅️⬆️➡️でうごく</li><li>赤い矢印が「いま向いている方向」。黄色いマスが「1歩すすむとつく場所」だよ</li></ol><h4>先生向け</h4><p>「マップをつくる」で自作マップも使えます(マップコードで配布可能)。ペアモードは1台でも2台でも:2台のときは同じマップ番号+同じ[お題番号]にそろえてください。</p><div class="ah-tip">💡 あんない役のことばだけがたより、という状況が「伝える必然性」をつくります。</div>
-  </div>
-</div>
 <script>
-(function(){
-  var ov = document.getElementById("app-help-overlay");
-  document.getElementById("app-help-close").addEventListener("click", function(){ ov.classList.add("ah-hidden"); });
-  ov.addEventListener("click", function(e){ if(e.target === ov) ov.classList.add("ah-hidden"); });
-  var btn = document.createElement("button");
-  btn.id = "btn-app-help"; btn.textContent = "❓ 使い方";
-  btn.addEventListener("click", function(){ ov.classList.remove("ah-hidden"); });
-  var portal = document.querySelector('header a[href="../index.html"]');
-  if(portal && portal.parentElement){ portal.parentElement.insertBefore(btn, portal); }
-  else{ var h = document.querySelector("header"); if(h) h.appendChild(btn); }
-})();
+/* ============================================================
+   使い方(AppUI.setupHelp が ヘッダに「❓ 使い方」ボタンを 入れる)
+   ============================================================ */
+AppUI.setupHelp(
+  '<p>道案内の表現をつかって、町を案内し合うアプリです。</p>' +
+  '<h4>あそびかた</h4><ol><li>さいしょに<b>マップ番号</b>をえらぼう(ペアの人と同じ番号にすると同じ町になるよ)</li><li>「道案内チャレンジ」:お題の場所まで指示ブロックで案内。🎙 ろくおん で じぶんの道案内を とって、お手本(🔊)と 聞きくらべられる(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li><li>「どこにつくかな?」:聞こえた道案内から、つく場所をよそう</li><li>「ペアで道案内」:あんない役だけが「👀 見る」で ひみつの場所を 4秒だけ見て、<b>じぶんの英語</b>で案内。歩く役は⬅️⬆️➡️でうごく</li><li>赤い矢印が「いま向いている方向」。黄色いマスが「1歩すすむとつく場所」だよ</li></ol>' +
+  '<h4>先生向け</h4><p>「マップをつくる」で自作マップも使えます(マップコードで配布可能)。ペアモードは1台でも2台でも:2台のときは同じマップ番号+同じ[お題番号]にそろえてください。</p>' +
+  '<p>フッタの「⚙️ 先生用」で 建物の ことばを かえ、URL と QR で くばれます(マップ番号の 町は 建物の リストで きまるので、ペアは 同じ URL で)。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</p>' +
+  '<div class="ah-tip">💡 あんない役のことばだけがたより、という状況が「伝える必然性」をつくります。アプリは <b>かってに 読み上げません</b>(🔊 を おした ときだけ)。</div>',
+  { title:"このアプリの使い方", icon:"❓" }
+);
+AppUI.boardMode();
 </script>
 </body>
 </html>

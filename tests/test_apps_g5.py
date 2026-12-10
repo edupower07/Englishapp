@@ -558,3 +558,205 @@ def _(t):
     t.click("#btn-make")
     t.click("#btn-check")
     t.eq(g5u4_lines(t), ["This is Doraemon.", "He can fly.", "Doraemon is my hero!"], "my の つかない 人")
+
+
+
+# ================================================================
+# 5年 道案内マップ
+# ================================================================
+G5U5_MAP3 = "station:1,5;conv:0,0;school:5,0;police:2,1;park:5,5;rest:2,3;flower:4,5;hospital:2,4"
+G5U5_MAP17 = "post:0,2;fire:2,3;flower:0,4;police:5,1;super:5,3;hospital:4,3;library:2,4;school:5,4;park:1,5"
+
+
+def g5u5_route(gx, gy):
+    """★(2,5) 上むき から (gx, gy) までの 指示(straight/right/left)"""
+    prog = ["straight"] * (5 - gy)
+    if gx > 2:
+        prog += ["right"] + ["straight"] * (gx - 2)
+    elif gx < 2:
+        prog += ["left"] + ["straight"] * (2 - gx)
+    return prog
+
+
+def g5u5_wait_msg(t, pat, timeout=15000):
+    """道を あるきおわって #msg に pat が 出るまで まつ"""
+    try:
+        t.page.wait_for_function("(p) => !running && new RegExp(p).test(document.getElementById('msg').textContent)",
+                                 arg=pat, timeout=timeout)
+    except Exception:
+        raise AssertionError(f"#msg に {pat!r} が 出ない(実際: {t.text('#msg')!r} running={t.js('() => running')})")
+
+
+def g5u5_code(t):
+    return t.js("() => town.map(t => t.id + ':' + t.x + ',' + t.y).join(';')")
+
+
+@scenario("g5_u5: チャレンジ→どこにつくかな→ペア→マップづくり", height=1100)
+def _(t):
+    t.open("apps/g5_u5_map.html")
+    t.expect_no_speech("起動")
+    t.eq(t.js("() => presetTown(3).map(t => t.id + ':' + t.x + ',' + t.y).join(';')"), G5U5_MAP3, "No.3 の 町")
+    t.eq(t.js("() => presetTown(17).map(t => t.id + ':' + t.x + ',' + t.y).join(';')"), G5U5_MAP17, "No.17 の 町")
+    t.click(".mode-card[data-mode=challenge]")
+    t.select("#map-no", "3")
+    t.eq(g5u5_code(t), G5U5_MAP3, "マップ番号で 町が かわる")
+    t.eq(t.js("() => localStorage.getItem('g5_map_no_v1')"), "3", "マップ番号の 保存")
+    t.eq(t.count("#grid .cell"), 36, "6x6")
+    t.expect_no_speech("チャレンジ")
+    goal = t.js("() => goal.en")
+    t.expect_text("#quest-en", f"Where is the {goal}?")
+    t.click_say("#btn-quest-say", expect=f"Where is the {goal}?")
+    pos = t.js("() => town.find(x => x.id === goal.id)")
+    prog = g5u5_route(pos["x"], pos["y"])
+    for b in prog:
+        t.click(f"#block-btns .block-btn[data-b={b}]", wait=40)
+    t.eq(t.count("#program .p-chip"), len(prog), "ブロック")
+    t.expect_no_speech("ブロック(読まない)")
+    en = {"straight": "Go straight.", "right": "Turn right.", "left": "Turn left."}
+    t.click_say("#btn-route-say", expect=" ".join(en[b] for b in prog))
+    t.click("#btn-run")
+    g5u5_wait_msg(t, "You made it")
+    t.eq(t.js("() => [walker.x, walker.y]"), [pos["x"], pos["y"]], "とうちゃく")
+    # ブロックを タップで けす → かべに ぶつかる
+    t.click("#btn-clear")
+    t.eq(t.count("#program .p-chip"), 0, "ぜんぶけす")
+    for b in ["right"] + ["straight"] * 6:
+        t.click(f"#block-btns .block-btn[data-b={b}]", wait=40)
+    t.click("#program .p-chip", nth=0)
+    t.eq(t.count("#program .p-chip"), 6, "チップを タップで けす")
+    t.click("#btn-run")
+    g5u5_wait_msg(t, "かべ")
+    t.check_390()
+    t.click("#btn-next")
+    t.eq(t.count("#program .p-chip"), 0, "つぎの お題で リセット")
+    t.expect_no_speech("チャレンジ おわり")
+
+    # どこにつくかな
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=guess]")
+    t.eq(t.js("() => mapNo"), "3", "マップ番号を おぼえている")
+    t.ok(t.count("#program .p-chip") >= 3, "道案内が ない")
+    t.click("#block-btns .block-btn[data-b=right]")
+    prog = t.js("() => program.slice()")
+    t.eq(t.count("#program .p-chip"), len(prog), "あてっこ中は ブロックを たせない")
+    t.click_say("#btn-route-say", expect=" ".join(en[b] for b in prog))
+    end = t.js("""() => { let x = 2, y = 5, d = 0; const DXX=[0,1,0,-1], DYY=[-1,0,1,0];
+        program.forEach(b => { if(b==='right') d=(d+1)%4; else if(b==='left') d=(d+3)%4; else { x+=DXX[d]; y+=DYY[d]; } });
+        return [x, y]; }""")
+    t.click(f"#grid .cell[data-x='{end[0]}'][data-y='{end[1]}']")
+    t.expect_text("#msg", "よそう")
+    t.click("#btn-run")
+    g5u5_wait_msg(t, "せいかい")
+    t.expect_no_speech("あてっこ")
+
+    # ペア
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=pair]")
+    t.expect_text("#quest-en", "ひみつの ばしょ")
+    t.expect_text("#quest-ja", "[お題 1]")
+    t.eq(t.js("() => goal.id"), "school", "No.3 お題1 は どの端末でも 同じ")
+    t.click("#btn-peek")
+    t.expect_text("#quest-en", "school")
+    t.click("#btn-peek")
+    t.expect_text("#quest-en", "ひみつの ばしょ")
+    t.click("#btn-next")
+    t.expect_text("#quest-ja", "[お題 2]")
+    t.eq(t.js("() => goal.id"), "flower", "No.3 お題2")
+    pos = t.js("() => town.find(x => x.id === goal.id)")
+    t.click("#walk-btns .block-btn[data-w=fwd]")   # 1歩 前へ(4,5 は 右へ 2 なので いったん もどる)
+    t.click("#btn-arrived")
+    t.expect_text("#msg", "つづけよう")
+    t.click("#walk-btns .block-btn[data-w=right]")
+    t.click("#walk-btns .block-btn[data-w=right]")
+    t.click("#walk-btns .block-btn[data-w=fwd]")   # (2,5) 下むき
+    t.click("#walk-btns .block-btn[data-w=fwd]")
+    t.expect_text("#msg", "かべ")
+    t.click("#walk-btns .block-btn[data-w=left]")  # 右むき
+    for _ in range(pos["x"] - 2):
+        t.click("#walk-btns .block-btn[data-w=fwd]")
+    t.click("#btn-arrived")
+    t.expect_text("#msg", "You made it")
+    t.check_390()
+    t.expect_no_speech("ペア")
+
+    # マップづくり
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=edit]")
+    t.eq(t.js("() => mapNo"), "own", "じぶんの町")
+    t.eq(g5u5_code(t), "post:1,0;hospital:4,0;library:0,2;park:3,2;super:5,2;station:1,4;school:4,4;conv:5,5", "はじめの じぶんの町")
+    t.click("#palette .pal-btn[data-id=fire]")
+    t.click("#grid .cell[data-x='0'][data-y='5']")
+    t.click("#palette .pal-btn[data-id=post]")
+    t.click("#grid .cell[data-x='3'][data-y='3']")      # 同じ 建物は 1つだけ(うつる)
+    t.click("#palette .pal-btn[data-id=erase]")
+    t.click("#grid .cell[data-x='4'][data-y='0']")
+    t.click("#grid .cell[data-x='2'][data-y='5']")      # ★は けせない
+    code = "library:0,2;park:3,2;super:5,2;station:1,4;school:4,4;conv:5,5;fire:0,5;post:3,3"
+    t.eq(g5u5_code(t), code, "へんしゅう")
+    t.eq(t.js("() => JSON.parse(localStorage.getItem('g5_map_town_v1')).length"), 8, "保存")
+    t.click("#btn-code-out")
+    t.wait(200)
+    t.eq(t.js("() => document.getElementById('share-code').value"), code, "マップコード")
+    t.fill("#share-code", "post:1,1; zoo:2,2; park:2,5; school:9,9; hospital:3,3; post:4,4")
+    t.click("#btn-code-in")
+    t.expect_text("#share-msg", "建物 2こ")
+    t.eq(g5u5_code(t), "post:1,1;hospital:3,3", "コードの 読みこみ")
+    t.fill("#share-code", "でたらめ")
+    t.click("#btn-code-in")
+    t.expect_text("#share-msg", "読み取れません")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+
+@scenario("g5_u5: 新部品(のぞき見4秒・ろくおん・先生用せってい・黒板・使い方)", mic=True, height=1100)
+def _(t):
+    t.open("apps/g5_u5_map.html")
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.eq(t.count("header.app-header .app-header-actions #btn-app-help"), 1, "❓ 使い方 ボタン")
+    board_and_help(t, "#btn-app-help", must=("先生用", "ろくおん"))
+    # ペア: 👀 は 4秒で かくれる
+    t.click(".mode-card[data-mode=pair]")
+    t.ok(not t.visible("#rec-route .app-rec"), "ペアでは ろくおん なし")
+    t.click("#btn-peek")
+    t.expect_text("#btn-peek", "🙈 かくす")
+    t.ok(t.text("#quest-en") != "ひみつの ばしょ", "👀 で 見えない")
+    t.wait(4300)
+    t.expect_text("#quest-en", "ひみつの ばしょ")
+    t.expect_text("#btn-peek", "👀 見る")
+    t.click("#btn-peek")
+    t.click("#btn-next")
+    t.expect_text("#quest-en", "ひみつの ばしょ")    # つぎの お題で かくれる
+    # チャレンジ: ろくおん(お手本は 組み立てた 道案内)
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=challenge]")
+    for b in ["straight", "right", "straight"]:
+        t.click(f"#block-btns .block-btn[data-b={b}]", wait=40)
+    log = rec_roundtrip(t, "#rec-route", n_model=3)
+    t.eq(log, ["Go straight.", "Turn right.", "Go straight."], "お手本")
+    t.expect_no_speech("新部品")
+    t.check_390()
+    # 先生用せってい: 建物を 5つに(1つは 先生が 足した ことば)
+    t.js("() => localStorage.setItem('g5_map_town_v1', JSON.stringify([{id:'post',x:1,y:0},{id:'hospital',x:4,y:0},{id:'park',x:3,y:2}]))")
+    cfg_open(t, "apps/g5_u5_map.html", "g5_u5_map", {
+        "building": [["park"], ["post office"], ["station"], ["library"], ["book store", "", "📖"]]})
+    ids = t.js("() => BUILDINGS.map(b => b.id)")
+    t.eq(ids, ["park", "post", "station", "library", "bookstore"], "建物の リスト")
+    t.click(".mode-card[data-mode=challenge]")
+    t.select("#map-no", "5")
+    t.ok(t.count("#grid .cell .bname") == 5, "No.5 の 町に 5けん")
+    t.ok(t.js("() => town.every(x => BUILDINGS.some(b => b.id === x.id))"), "町に ない 建物")
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=edit]")
+    t.eq(g5u5_code(t), "post:1,0;park:3,2", "けされた 建物は じぶんの町から のぞく")
+    t.eq(t.count("#palette .pal-btn"), 6, "パレット(+けす)")
+    t.click("#palette .pal-btn[data-id=bookstore]")
+    t.click("#grid .cell[data-x='0'][data-y='0']")
+    t.click("#btn-code-out")
+    t.wait(150)
+    t.expect_text("#grid", "book store")
+    t.ok("bookstore:0,0" in t.js("() => document.getElementById('share-code').value"), "マップコードに 足した 建物")
+    t.click("#btn-home")
+    t.click(".mode-card[data-mode=pair]")
+    t.click("#btn-peek")
+    t.ok(t.text("#quest-en") in ["park", "post office", "station", "library", "book store"], "ペアの お題")
