@@ -386,8 +386,10 @@ footer{ text-align:center; padding:18px; color:#b2bec3; font-size:.75rem; font-w
             <p class="st-note">🔊を おすと 言いかたが 聞けるよ。まずは じぶんで 言ってみよう。</p>
           </div>
           <div class="app-btn-row">
-            <button type="button" class="app-big-btn blue" id="btn-say-done">🔊 This is my stationery set.</button>
+            <button type="button" class="app-big-btn blue" id="btn-say-done" data-say>🔊 This is my stationery set.</button>
           </div>
+          <!-- じぶんの声を ろくおんして お手本と くらべる(マイクが ない 端末では 出ない) -->
+          <div id="rec-done"></div>
           <div class="app-btn-row">
             <button type="button" class="app-big-btn sm outline" id="btn-reedit">✏️ つづきを つくる</button>
             <button type="button" class="app-big-btn sm green" id="btn-again">🆕 あたらしく つくる</button>
@@ -431,26 +433,60 @@ function cardImg(f,e){ return (window.AppUI && AppUI.cardImg) ? AppUI.cardImg(f,
 function cardArt(f,e){ return (window.AppUI && AppUI.cardArt) ? AppUI.cardArt(f,e) : document.createElement('span'); }
 
 /* ============================================================
-   1. データ(先生向け: ここを書きかえると 文房具を 変更できます)
-      img は Picture Dictionary の絵カードのファイル名
-      article: "a" / "an" / "" (scissors のように もともと複数形なもの)
+   1. データ(先生向け: 文房具と 色は フッタの「⚙️ 先生用」から かえて、
+      URL と QR で くばれます)
+      en(word) は 文房具の ことば、img は Picture Dictionary の絵カードのファイル名
+      article: "a" / "an" / "" (scissors のように もともと複数形なもの。せっていでは "-")
    ============================================================ */
-var STATIONERY = [
-  { id:'pen',         word:'pen',         plural:'pens',         article:'a',  img:'pen.jpg',         emoji:'🖊️' },
-  { id:'pencil',      word:'pencil',      plural:'pencils',      article:'a',  img:'pencil.jpg',      emoji:'✏️' },
-  { id:'eraser',      word:'eraser',      plural:'erasers',      article:'an', img:'eraser.jpg',      emoji:'🧼' },
-  { id:'ruler',       word:'ruler',       plural:'rulers',       article:'a',  img:'ruler.jpg',       emoji:'📏' },
-  { id:'notebook',    word:'notebook',    plural:'notebooks',    article:'a',  img:'notebook.jpg',    emoji:'📓' },
-  { id:'scissors',    word:'scissors',    plural:'scissors',     article:'',   img:'scissors.jpg',    emoji:'✂️' },
-  { id:'glue',        word:'glue stick',  plural:'glue sticks',  article:'a',  img:'glue.jpg',        emoji:'🧴' },
-  { id:'marker',      word:'marker',      plural:'markers',      article:'a',  img:'marker.jpg',      emoji:'🖍️' },
-  { id:'crayon',      word:'crayon',      plural:'crayons',      article:'a',  img:'crayon.jpg',      emoji:'🖍️' },
-  { id:'pencilcase',  word:'pencil case', plural:'pencil cases', article:'a',  img:'pencil case.jpg', emoji:'👝' }
-];
-var SBY = {};
-STATIONERY.forEach(function(it){ SBY[it.id] = it; });
+var CFG = AppUI.config({
+  id: 'g4_u5_stationery',
+  title: '文房具ショップごっこ',
+  lists: {
+    stationery: {
+      label: '文房具', min: 2, max: 16,
+      fields: { plural: 'ふくすう形(pens)', article: 'a / an(つけないなら -)' },
+      /* 先生が 足した 文房具: ふくすう形は s を つける、a / an は 母音で きめる */
+      derive: function(it){
+        var w = String(it.en);
+        return { id: w, plural: /(s|sh|ch|x)$/.test(w) ? w + 'es' : w + 's', article: /^[aeiou]/i.test(w) ? 'an' : 'a' };
+      },
+      items: [
+  { id:'pen',        en:'pen',         plural:'pens',         article:'a',  img:'pen.jpg',         emoji:'🖊️' },
+  { id:'pencil',     en:'pencil',      plural:'pencils',      article:'a',  img:'pencil.jpg',      emoji:'✏️' },
+  { id:'eraser',     en:'eraser',      plural:'erasers',      article:'an', img:'eraser.jpg',      emoji:'🧼' },
+  { id:'ruler',      en:'ruler',       plural:'rulers',       article:'a',  img:'ruler.jpg',       emoji:'📏' },
+  { id:'notebook',   en:'notebook',    plural:'notebooks',    article:'a',  img:'notebook.jpg',    emoji:'📓' },
+  { id:'scissors',   en:'scissors',    plural:'scissors',     article:'',   img:'scissors.jpg',    emoji:'✂️' },
+  { id:'glue',       en:'glue stick',  plural:'glue sticks',  article:'a',  img:'glue.jpg',        emoji:'🧴' },
+  { id:'marker',     en:'marker',      plural:'markers',      article:'a',  img:'marker.jpg',      emoji:'🖍️' },
+  { id:'crayon',     en:'crayon',      plural:'crayons',      article:'a',  img:'crayon.jpg',      emoji:'🖍️' },
+  { id:'pencilcase', en:'pencil case', plural:'pencil cases', article:'a',  img:'pencil case.jpg', emoji:'👝' }
+      ]
+    },
+    colors: {
+      label: '色(Do you have a red pen?)', min: 1, max: 12, base: ['en'],
+      items: ['red','blue','yellow','green','purple','pink','black','orange'].map(function(c){ return { en:c }; })
+    }
+  }
+});
+/* word(文で つかう)は en と 同じ。article は a / an / ''(- は '') */
+function fixItem(it){
+  it.word = it.en;
+  if(!it.id) it.id = it.en;
+  if(!it.plural) it.plural = it.en + 's';
+  it.article = (it.article === 'a' || it.article === 'an') ? it.article : '';
+  return it;
+}
+var STATIONERY = CFG.list('stationery').map(fixItem);
+/* きろく(まえに ほぞんした セット)が 先生の リストに ない 文房具を ふくんでいても 絵と 文が 出るように、
+   さいしょの 文房具も 引けるように しておく(ALL は ならび順に つかう) */
+var SBY = {}, ALL = [];
+CFG.defaults('stationery').map(fixItem).concat(STATIONERY).forEach(function(it){
+  if(!SBY[it.id]) ALL.push(it);
+  SBY[it.id] = it;
+});
 
-var COLORS = ['red','blue','yellow','green','purple','pink','black','orange'];
+var COLORS = CFG.list('colors').map(function(c){ return c.en; });
 var NUM = ['zero','one','two','three','four','five','six','seven','eight'];
 var MAX_ITEMS = 8;
 
@@ -547,11 +583,10 @@ Stage.prototype.buildPalette = function(){
     badge.className = 'st-badge'; badge.textContent = '0';
     tile.appendChild(badge);
 
-    var sayBtn = document.createElement('button');
-    sayBtn.type = 'button'; sayBtn.className = 'st-say'; sayBtn.textContent = '🔊';
-    sayBtn.setAttribute('aria-label', it.word + ' を 聞く');
+    var sayBtn = AppUI.sayButton(it.word, { className:'st-say', aria: it.word + ' を 聞く 🔊' });
+    /* カゴに いれる 処理(pointerdown)・カゴの タップに ながさない */
     sayBtn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
-    sayBtn.addEventListener('click', function(e){ e.stopPropagation(); sfx('tap'); say(it.word); });
+    sayBtn.addEventListener('click', function(e){ e.stopPropagation(); });
     tile.appendChild(sayBtn);
 
     var box = document.createElement('div');
@@ -891,7 +926,7 @@ function setText(ids){
   var m = {};
   ids.forEach(function(id){ m[id] = (m[id]||0) + 1; });
   var parts = [];
-  STATIONERY.forEach(function(it){ if(m[it.id]) parts.push(phraseFor(it, m[it.id])); });
+  ALL.forEach(function(it){ if(m[it.id]) parts.push(phraseFor(SBY[it.id], m[it.id])); });
   return parts.join(', ');
 }
 
@@ -922,10 +957,8 @@ function showDone(){
     tx.className = 'st-ing-txt';
     tx.textContent = line;
     row.appendChild(tx);
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'st-say'; b.style.position = 'static'; b.textContent = '🔊';
-    b.setAttribute('aria-label', line + ' を 聞く');
-    b.addEventListener('click', function(){ sfx('tap'); say(line); });
+    var b = AppUI.sayButton(line, { className:'st-say', aria: line + ' を 聞く 🔊' });
+    b.style.position = 'static';
     row.appendChild(b);
     wrap.appendChild(row);
   });
@@ -948,6 +981,10 @@ $('btn-done').addEventListener('click', function(){
   celebrate({ title:'セット かんせい!', sub:'なにが 入っているか つたえてみよう', icon:'🎒' });
 });
 $('btn-say-done').addEventListener('click', function(){ sfx('tap'); say('This is my stationery set.'); });
+/* じぶんの声を ろくおん → さいせい → お手本(🔊)と 聞きくらべ */
+AppUI.recorder('#rec-done', { model: function(){
+  return ['This is my stationery set.'].concat(makeStage.counts().map(function(c){ return lineFor(c.item, c.n); }));
+} });
 $('btn-reedit').addEventListener('click', function(){ sfx('tap'); go('make'); });
 $('btn-again').addEventListener('click', function(){ sfx('tap'); makeStage.clear(); savedThis = false; go('make'); });
 $('btn-to-saved').addEventListener('click', function(){ sfx('tap'); go('saved'); });
@@ -1120,7 +1157,9 @@ $('btn-ng').addEventListener('click', function(){
 $('btn-next').addEventListener('click', function(){
   sfx('tap'); shopStage.clear(); resetJudge(); drawOrder();
 });
-document.querySelectorAll('[data-say]').forEach(function(b){
+/* てんいんさんの きまり文句(data-say に 読む 文が 入っている)。
+   キットの 🔊 ボタン(data-say="")は じぶんで 読むので ここでは あつかわない */
+document.querySelectorAll('.st-line[data-say]').forEach(function(b){
   b.addEventListener('click', function(){ sfx('tap'); say(b.getAttribute('data-say')); });
 });
 
@@ -1145,17 +1184,16 @@ var HELP =
   '<li>すきな 文房具を えらんで じぶんだけの セットを つくろう</li>' +
   '<li>「できた!」で しょうかい画面。 I have 〜. の文を <b>じぶんで 言ってみよう</b>(🔊は 聞きたいときだけ)</li>' +
   '<li>つくった セットは じどうで ほぞんされて、「きろく」で 見かえせるよ</li>' +
+  '<li>しょうかい画面の 🎙 ろくおん で じぶんの声を 録って、🔊 お手本と 聞きくらべ られるよ(マイクが ある 端末だけ。ろくおんは 端末の 中だけで、どこにも 送りません)</li>' +
   '</ul>' +
   '<div style="background:#fffbe8;border:2px dashed #fdcb6e;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:.85rem;line-height:1.8">' +
   '💡 <b>先生へ:</b> お題カードの英文は アプリが 読み上げません(言うのは 子どもです)。' +
   '🔊は たんご・きまり文句の モデルとしてだけ つかってください。' +
   'あっているか どうかは アプリではなく <b>おきゃくさん役の 子ども</b> が はんだんします。' +
-  '在庫の ✅/🚫 を つかうと、「うりきれで 買えない」という 場面も 練習できます。</div>';
+  '在庫の ✅/🚫 を つかうと、「うりきれで 買えない」という 場面も 練習できます。' +
+  '<br>フッタの「⚙️ 先生用」で 文房具と 色の ことばを かえ、URL と QR で くばれます。ヘッダの「🖥 大きく」で 電子黒板むけに 大きく できます。</div>';
 
-$('btn-help').addEventListener('click', function(){
-  sfx('tap');
-  if(window.AppUI && AppUI.help) AppUI.help(HELP, { title:'つかいかた' });
-});
+AppUI.setupHelp(HELP, { button:'#btn-help', title:'つかいかた' });
 
 /* ============================================================
    10. 画面きりかえ
@@ -1186,6 +1224,7 @@ $('btn-home').addEventListener('click', function(){ sfx('tap'); go('mode'); });
    11. 初期化
    ============================================================ */
 go('mode');
+AppUI.boardMode();
 
 /* テスト・デバッグ用の状態フック(授業では使いません) */
 window.__stationeryState = function(){

@@ -559,3 +559,137 @@ def _(t):
     t.expect_text("#free-actphrase", "It's club time.")
     t.click_say("#free-say", expect="It's four o'clock. It's club time.")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 5 文房具ショップ
+# ================================================================
+def st_make(t):
+    """おすすめセットづくり: タップ・ドラッグで いれて できあがりへ"""
+    st = lambda: t.js("() => window.__stationeryState()")  # noqa: E731
+    t.click("#mode-make")
+    t.click("#btn-done")
+    t.expect_text("#make-msg", "いれてから")
+    for i in ["pen", "pen", "eraser", "scissors", "notebook"]:
+        t.click(f'#make-pal .st-tile[data-id="{i}"] .st-tword')
+    # ドラッグで ruler を カゴへ
+    drag(t, '#make-pal .st-tile[data-id="ruler"] .st-tword', "#make-basket")
+    t.eq(st()["make"], ["pen", "pen", "eraser", "scissors", "notebook", "ruler"], "セット")
+    t.expect_text('#make-pal .st-tile[data-id="pen"] .st-badge', "2")
+    t.click("#btn-undo")
+    t.click('#make-chips .st-chip-x', nth=2)            # notebook を もどす(チップは 棚の 順)
+    t.eq(st()["make"], ["pen", "pen", "eraser", "scissors"], "もどす")
+    t.click_say('#make-pal .st-tile[data-id="glue"] .st-say', expect="glue stick")
+    t.eq(len(st()["make"]), 4, "🔊 で カゴに はいって しまう")
+    t.expect_no_speech("セットづくり")
+    t.click("#btn-done")
+    t.eq(st()["screen"], "done", "できあがり")
+    t.js("() => AppUI.hideCelebrate()")
+    return ["I have two pens.", "I have an eraser.", "I have scissors."]
+
+
+@scenario("g4_u5: セットづくり→できあがり→きろく→お店やさん", height=1500)
+def _(t):
+    t.open("apps/g4_u5_stationery.html")
+    st = lambda: t.js("() => window.__stationeryState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    lines = st_make(t)
+    got = t.js("() => [...document.querySelectorAll('#done-list .st-ing-txt')].map(e => e.textContent)")
+    t.eq(got, lines, "しょうかい文")
+    t.eq(st()["saved"], 1, "ほぞん")
+    t.eq(t.count("#done-layer .st-piece"), 4, "カゴの 絵")
+    t.expect_no_speech("できあがり")
+    t.click_say("#done-list .st-say", nth=0, expect="I have two pens.")
+    t.click_say("#btn-say-done", expect="This is my stationery set.")
+    t.check_390()
+    t.click("#btn-to-saved")
+    t.eq(t.count("#saved-grid .st-saved"), 1, "きろく")
+    t.expect_text("#saved-grid .st-stxt", "two pens, an eraser, scissors")
+    t.click("#saved-grid .st-sdel")
+    t.eq(st()["saved"], 0, "きろくを けす")
+
+    # お店やさん
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    o = st()["order"]
+    t.ok(o and o["text"].startswith("Do you have"), "お題カード")
+    t.expect_text("#order-body .st-osentence", o["text"])
+    t.click("#btn-eye")
+    t.ok(not st()["orderShown"], "🙈 かくす")
+    t.expect_text("#order-body", "かくれています")
+    t.click("#btn-eye")
+    t.expect_no_speech("お店やさん(お題は 子どもが 言う)")
+    t.click_say('.st-line[data-say="Here you are."]', expect="Here you are.")
+    t.click_say(".st-line[data-say]", nth=1, expect="Sorry, I don't have it.")
+    t.click("#btn-serve")
+    t.expect_text("#shop-msg", "まだ なにも")
+    # うりきれ(お題と ちがう 文房具で)
+    out = "crayon" if o["itemId"] != "crayon" else "marker"
+    t.click(f'#shop-pal .st-tile[data-id="{out}"] .st-stock')
+    t.ok(st()["stock"][out] is False, "うりきれ")
+    t.click(f'#shop-pal .st-tile[data-id="{out}"] .st-tword')
+    t.expect_text("#shop-msg", "うりきれ")
+    t.eq(st()["shop"], [], "うりきれは はいらない")
+    for _i in range(o["qty"]):
+        t.click(f'#shop-pal .st-tile[data-id="{o["itemId"]}"] .st-tword')
+    t.eq(len(st()["shop"]), o["qty"], "カゴに いれる")
+    t.click("#btn-serve")
+    t.expect_visible("#judge")
+    t.click("#btn-ok")
+    t.eq(st()["score"], 1, "できた数")
+    t.js("() => AppUI.hideCelebrate()")
+    t.click("#btn-next")
+    t.eq(st()["shop"], [], "つぎの おきゃくさんで カゴが からに")
+    t.click("#btn-sorry")
+    t.expect_text("#judge-sub", "Sorry")
+    t.click("#btn-ng")
+    t.expect_text("#shop-msg", "もう いちど")
+    t.click("#btn-neworder")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u5: 新部品(ろくおん・黒板・使い方)", mic=True, height=1500)
+def _(t):
+    t.open("apps/g4_u5_stationery.html")
+    help_and_board(t)
+    lines = st_make(t)            # 黒板モードの まま(ドラッグも)
+    t.click(".app-board-btn")
+    rec_roundtrip(t, "#rec-done")
+    log = t.click_say("#rec-done .app-rec-model")
+    t.eq(log, ["This is my stationery set."] + lines, "お手本")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u5: 先生用せってい(文房具・色を かえる)")
+def _(t):
+    t.open("apps/g4_u5_stationery.html")
+    st = lambda: t.js("() => window.__stationeryState()")  # noqa: E731
+    t.js("() => localStorage.setItem('g4u5_stationery_sets', JSON.stringify([{ id:1, at:'2026-12-01T00:00:00Z', list:['pen','crayon','crayon'] }]))")
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u5_stationery', l:{
+        stationery:[ ['pen'], ['eraser'], ['stapler', 'stapler.jpg', '📎'], ['glasses', '', '👓', 'glasses', '-'], ['box'] ],
+        colors:[ ['white'] ] } })""")
+    t.open("apps/g4_u5_stationery.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-saved")
+    t.expect_text("#saved-grid .st-stxt", "a pen, two crayons")   # けされた crayon も 文が 出る
+    t.eq(t.count("#saved-grid .st-piece"), 3, "けされた 文房具の 絵")
+    t.click("#btn-saved-make")
+    t.eq(t.js("() => [...document.querySelectorAll('#make-pal .st-tile')].map(e => e.dataset.id)"),
+         ["pen", "eraser", "stapler", "glasses", "box"], "棚")
+    for i in ["stapler", "stapler", "eraser", "glasses", "box"]:
+        t.click(f'#make-pal .st-tile[data-id="{i}"] .st-tword')
+    t.click("#btn-done")
+    t.js("() => AppUI.hideCelebrate()")
+    t.eq(t.js("() => [...document.querySelectorAll('#done-list .st-ing-txt')].map(e => e.textContent)"),
+         ["I have an eraser.", "I have two staplers.", "I have glasses.", "I have a box."], "しょうかい文")
+    # お題は 先生の 文房具と 色だけ
+    t.click("#btn-home")
+    t.click("#mode-shop")
+    for _i in range(12):
+        o = st()["order"]
+        t.ok(o["itemId"] in ("pen", "eraser", "stapler", "glasses", "box"), f"お題の 文房具: {o}")
+        t.ok(o["color"] in (None, "white"), f"お題の 色: {o}")
+        t.click("#btn-neworder")
+    t.expect_no_speech("最後")
