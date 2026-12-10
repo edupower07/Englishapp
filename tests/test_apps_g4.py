@@ -1325,3 +1325,187 @@ def _(t):
     t.click("#btn-guide-eye")
     t.click_say("#guide-secret-body .app-big-btn", expect="It’s the art room.")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 9 わたしの 1日
+# ================================================================
+def md_add(t, en, hour=None, minute=None, tail=None, tab=None):
+    """カードを タップ → じこく・そえことば → ついか"""
+    if tab:
+        t.click(f'#tabs .m-tab[data-tab="{tab}"]')
+    t.page.locator("#pool .m-pcard", has_text=en).first.click()
+    t.wait(120)
+    t.expect_visible("#sheet")
+    if hour is not None:
+        t.page.locator("#hour-row .m-chip", has_text=str(hour)).filter(has_not_text="なし").first.click()
+        if minute:
+            t.page.locator("#min-row .m-chip", has_text=":" + minute).click()
+    if tail:
+        t.page.locator("#tail-row .m-chip", has_text=tail).click()
+    txt = t.text("#prev-txt")
+    t.click("#sheet-ok", wait=400)
+    return txt
+
+
+def md_texts(t):
+    return [s["text"] for s in t.js("() => window.__mydayState().list")]
+
+
+def md_drag(t, frm, to):
+    h = t.page.locator("#list .m-row .m-handle").nth(frm).bounding_box()
+    dst = t.page.locator("#list .m-row").nth(to).bounding_box()
+    sx, sy = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+    dy = dst["y"] + dst["height"] / 2
+    t.page.mouse.move(sx, sy)
+    t.page.mouse.down()
+    for k in range(1, 11):
+        t.page.mouse.move(sx, sy + (dy - sy) * k / 10)
+    t.page.mouse.up()
+    t.wait(200)
+
+
+@scenario("g4_u9: ぶんを つくる・ならべる→えほん→ろくおん", mic=True, height=1400)
+def _(t):
+    t.open("apps/g4_u9_myday.html")
+    st = lambda: t.js("() => window.__mydayState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    t.click("#mode-build")
+    t.ok(t.js("() => document.getElementById('btn-to-book').disabled"), "ぶんが ないのに えほんへ いける")
+    a = md_add(t, "I get up.", 6, "30", "every day")
+    t.eq(a, "I get up at 6:30 every day.", "じこく・そえことば")
+    md_add(t, "I eat breakfast.", tail="with my family")
+    md_add(t, "I go to bed.", 9, tab="🌙")
+    md_add(t, "I play tag.", tail="with my friends", tab="more")
+    t.eq(md_texts(t), ["I get up at 6:30 every day.", "I eat breakfast with my family.", "I go to bed at 9:00.",
+                       "I play tag with my friends."], "はっぴょう")
+    t.expect_no_speech("ぶんを つくる(タップでは 読まない)")
+    # シートの 🔊
+    t.click('#tabs .m-tab[data-tab="🌅"]')
+    t.page.locator("#pool .m-pcard", has_text="I wash my face.").click()
+    t.click_say("#prev-say", expect="I wash my face.")
+    t.click("#sheet-close", wait=400)
+    # おなじ ぶん
+    md_add(t, "I eat breakfast.", tail="with my family")
+    t.ok("I eat breakfast with my family." in st()["dup"], "おなじ ぶんの おしらせ")
+    t.click("#list .m-row .m-mini.del", nth=4)
+    t.eq(st()["dup"], "", "おしらせが きえない")
+    # ✏️ で なおす
+    t.click("#list .m-row .m-mini.edit", nth=2)
+    t.page.locator("#hour-row .m-chip", has_text="8").first.click()
+    t.click("#sheet-ok", wait=400)
+    t.eq(md_texts(t)[2], "I go to bed at 8:00.", "なおす")
+    # ▲▼ と ドラッグ
+    t.click("#list .m-row .m-mini.up", nth=3)
+    t.eq(md_texts(t)[2], "I play tag with my friends.", "▲")
+    md_drag(t, 0, 2)
+    t.eq(md_texts(t), ["I eat breakfast with my family.", "I play tag with my friends.",
+                       "I get up at 6:30 every day.", "I go to bed at 8:00."], "ドラッグ")
+    t.click_say("#list .m-row .m-mini.play", nth=0, expect="I eat breakfast with my family.")
+    # ろくおん(行の 🎙)
+    t.click("#list .m-row .m-mini.rec", nth=1, wait=500)
+    t.page.wait_for_function("() => !!document.querySelector('#list .m-mini.rec.recording')", timeout=4000)
+    t.wait(400)
+    t.click("#list .m-row .m-mini.rec.recording", wait=500)
+    t.page.wait_for_function("() => window.__mydayState().list[1].rec === 1", timeout=4000)
+    t.expect_visible("#list .m-row:nth-child(2) .m-mini.mine")
+    t.check_390()
+    # 読みこみなおしても のこる
+    t.open("apps/g4_u9_myday.html")
+    t.eq(len(st()["list"]), 4, "ほぞん")
+    t.eq(st()["list"][1]["rec"], 1, "ろくおんの しるし")
+
+    # えほん
+    t.click("#mode-build")
+    t.click("#btn-to-book")
+    t.js("() => AppUI.hideCelebrate()")
+    t.eq(st()["screen"], "book", "えほん")
+    t.expect_text("#book .m-book-txt", "I eat breakfast with my family.")
+    t.expect_text("#page-chip", "1 / 4")
+    t.ok(t.js("() => document.getElementById('btn-prev').disabled"), "1ページめで ◀")
+    t.expect_hidden("#btn-book-mine")
+    t.click("#btn-next")
+    t.expect_no_speech("ページを めくっても 読まない")
+    t.expect_visible("#btn-book-mine")
+    t.click_say("#btn-book-say", expect="I play tag with my friends.")
+    t.click("#btn-book-minedel", wait=400)
+    t.eq(st()["list"][1]["rec"], 0, "ろくおんを けす")
+    t.expect_hidden("#btn-book-mine")
+    # えほんの 🎙
+    t.click("#btn-book-rec", wait=500)
+    t.page.wait_for_function("() => document.getElementById('btn-book-rec').textContent.includes('とめる')", timeout=4000)
+    t.wait(400)
+    t.click("#btn-book-rec", wait=500)
+    t.page.wait_for_function("() => window.__mydayState().list[1].rec === 1", timeout=4000)
+    t.expect_visible("#btn-book-mine")
+    t.click("#btn-next")
+    t.click("#btn-next")
+    t.ok(t.js("() => document.getElementById('btn-next').disabled"), "さいごの ページで ▶")
+    t.check_390()
+    # つくりなおす(2かい)
+    t.click("#btn-back")
+    t.click("#btn-reset")
+    t.eq(len(st()["list"]), 4, "1かいでは けさない")
+    t.click("#btn-reset")
+    t.eq(st()["list"], [], "つくりなおす")
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u9: 新部品(黒板・使い方)", height=1400)
+def _(t):
+    t.open("apps/g4_u9_myday.html")
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.click("#btn-help")
+    t.expect_text(".app-help-body", "先生用")
+    t.expect_text(".app-help-body", "ろくおん")
+    t.page.keyboard.press("Escape")
+    t.wait(200)
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.click("#mode-build")
+    for en in ["I get up.", "I wash my face.", "I eat breakfast.", "I go to school."]:
+        md_add(t, en)
+    # 黒板モード(ズーム)でも ⠿ ドラッグで ならべかえ られる。うごかしている 行は ゆびに ついてくる
+    h = t.page.locator("#list .m-row .m-handle").nth(0).bounding_box()
+    row0 = t.page.locator("#list .m-row").nth(0).bounding_box()
+    sx, sy = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+    t.page.mouse.move(sx, sy)
+    t.page.mouse.down()
+    for k in range(1, 6):
+        t.page.mouse.move(sx, sy + 20 * k)
+    moved = t.page.locator("#list .m-row").nth(0).bounding_box()["y"] - row0["y"]
+    t.ok(abs(moved - 100) < 8, f"ドラッグ中の 行が ゆびと ずれる: {moved}px")
+    for k in range(6, 11):
+        t.page.mouse.move(sx, sy + 20 * k)
+    t.page.mouse.up()
+    t.wait(200)
+    t.eq(md_texts(t)[0], "I wash my face.", "黒板モードで ドラッグ")
+    t.click(".app-board-btn")
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u9: 先生用せってい(ことばの カードを かえる)", height=1400)
+def _(t):
+    t.open("apps/g4_u9_myday.html")
+    st = lambda: t.js("() => window.__mydayState()")  # noqa: E731
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u9_myday', l:{
+        core:[ ['I get up.'], ['I feed my cat.', 'feed the cat.jpg', '🐈', 'よる', 'at home, every day'],
+               ['I practice the piano.', '', '🎹', '🏫'] ] } })""")
+    t.open("apps/g4_u9_myday.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-build")
+    t.eq(t.js("() => [...document.querySelectorAll('#pool .m-pcard-en')].map(e => e.textContent)"),
+         ["I get up."], "あさの カード")
+    t.click('#tabs .m-tab[data-tab="🏫"]')
+    t.eq(t.js("() => [...document.querySelectorAll('#pool .m-pcard-en')].map(e => e.textContent)"),
+         ["I practice the piano."], "がっこうの カード")
+    a = md_add(t, "I feed my cat.", 7, tail="at home", tab="🌙")
+    t.eq(a, "I feed my cat at 7:00 at home.", "先生の カードで ぶんを つくる")
+    md_add(t, "I practice the piano.", tail="every day", tab="🏫")
+    t.eq(md_texts(t), ["I feed my cat at 7:00 at home.", "I practice the piano every day."], "はっぴょう")
+    # ➕ もっと は さいしょの まま
+    t.click('#tabs .m-tab[data-tab="more"]')
+    t.ok(t.count("#pool .m-pcard") >= 19, "もっと の カード")
+    t.eq(len(st()["list"]), 2, "ほぞん")
+    t.expect_no_speech("最後")
