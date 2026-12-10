@@ -1122,3 +1122,206 @@ def _(t):
         t.ok(len(o) == 2 and {x["id"] for x in o} == {"apple", "blueberry"}, f"ちゅうもん: {o}")
         t.click("#btn-neworder")
     t.expect_no_speech("最後")
+
+
+# ================================================================
+# 4年 Unit 8 学校の 道案内
+# ================================================================
+U8_DX, U8_DY = [0, 1, 0, -1], [-1, 0, 1, 0]
+
+
+def u8_path(tx, ty):
+    """スタート(2,2)・上むき から (tx,ty) へ いく ブロックの ならび"""
+    prog, d = [], 0
+
+    def face(nd):
+        nonlocal d
+        while d != nd:
+            prog.append("right")
+            d = (d + 1) % 4
+    if ty != 2:
+        face(0 if ty < 2 else 2)
+        prog += ["straight"] * abs(ty - 2)
+    if tx != 2:
+        face(1 if tx > 2 else 3)
+        prog += ["straight"] * abs(tx - 2)
+    return prog + ["stop"]
+
+
+def u8_end(prog):
+    x, y, d = 2, 2, 0
+    for b in prog:
+        if b == "stop":
+            break
+        if b == "right":
+            d = (d + 1) % 4
+        elif b == "left":
+            d = (d + 3) % 4
+        else:
+            x, y = x + U8_DX[d], y + U8_DY[d]
+    return x, y
+
+
+def u8_walker_ok(t, grid, x, y):
+    """キャラクターが (x,y) の マスに かさなっている(見た目で)"""
+    r = t.js(f"""() => {{ const c = document.querySelector('#{grid}').children[{y} * 5 + {x}].getBoundingClientRect();
+        const w = document.querySelector('#{grid}').parentElement.querySelector('.sch-walker').getBoundingClientRect();
+        return [Math.abs(c.left - w.left), Math.abs(c.top - w.top), Math.abs(c.width - w.width)]; }}""")
+    t.ok(max(r) < 6, f"キャラクターが マスに かさならない: {r}")
+
+
+def u8_guide_round(t):
+    st = lambda: t.js("() => window.__schoolState()")  # noqa: E731
+    s = st()
+    t.expect_text("#guide-eye-state", "かくれています")
+    t.click("#btn-guide-eye")
+    t.ok(st()["guideEyeOpen"], "👀 見る")
+    sec = next(b for b in s["town"] if b["id"] == s["guideSecret"])
+    word = t.text("#guide-secret-body .sch-secret-word")
+    t.click_say("#guide-secret-body .app-big-btn", expect="It’s the " + word + ".")
+    t.click("#btn-guide-eye")
+    t.click("#btn-guide-run")
+    t.expect_text("#guide-msg", "ブロックを ならべて")
+    blocks = u8_path(sec["x"], sec["y"])
+    for b in blocks:
+        t.click(f'#guide-blocks .sch-block[data-b="{b}"] .sch-block-txt', wait=30)
+    t.eq(st()["guideProgram"], blocks, "ブロック")
+    t.click_say('#guide-blocks .sch-block[data-b="right"] .sch-block-say', expect="Turn right.")
+    t.expect_no_speech("道案内")
+    t.click("#btn-guide-run")
+    t.page.wait_for_function("() => !document.getElementById('guide-judge').classList.contains('app-hidden')",
+                             timeout=8000)
+    t.expect_text("#guide-jsub", word)
+    u8_walker_ok(t, "guide-grid", sec["x"], sec["y"])
+    t.click("#btn-guide-ok")
+    t.js("() => AppUI.hideCelebrate()")
+    return word
+
+
+@scenario("g4_u8: 道案内→どこにつくかな→マップづくり→出題", height=1500)
+def _(t):
+    t.open("apps/g4_u8_school.html")
+    st = lambda: t.js("() => window.__schoolState()")  # noqa: E731
+    t.expect_no_speech("起動")
+    t.click("#mode-guide")
+    u8_guide_round(t)
+    t.eq(st()["guideScore"], 1, "せいこう")
+    t.click("#btn-guide-next")
+    # まちがい(なにもない マスへ)→ 🔁
+    t.click('#guide-blocks .sch-block[data-b="straight"] .sch-block-txt')
+    t.click("#btn-guide-run")
+    t.page.wait_for_function("() => !document.getElementById('guide-judge').classList.contains('app-hidden')",
+                             timeout=8000)
+    t.expect_text("#guide-jsub", "なにも ない")
+    t.click("#btn-guide-ng")
+    t.expect_text("#guide-msg", "もう一度")
+    # かべ
+    t.click("#btn-guide-clear")
+    for _i in range(3):
+        t.click('#guide-blocks .sch-block[data-b="straight"] .sch-block-txt', wait=30)
+    t.click("#btn-guide-run")
+    t.page.wait_for_function("() => document.getElementById('guide-msg').textContent.includes('かべ')", timeout=8000)
+    t.check_390()
+
+    # どこにつくかな?
+    t.click("#btn-home")
+    t.click("#mode-guess")
+    prog = st()["guessProgram"]
+    t.eq(prog[-1], "stop", "もんだい")
+    t.expect_no_speech("どこにつくかな(問題は 🔊 で)")
+    names = {"straight": "Go straight.", "right": "Turn right.", "left": "Turn left.", "stop": "Stop."}
+    log = t.click_say("#btn-guess-listen")
+    t.eq(log, [names[b] for b in prog], "道あんない")
+    t.click("#btn-guess-run")
+    t.expect_text("#guess-msg", "さきに 予想")
+    ex, ey = u8_end(prog)
+    t.click("#guess-grid .sch-cell", nth=ey * 5 + ex)
+    t.expect_text("#guess-pick-msg", "予想")
+    t.click("#btn-guess-run")
+    t.page.wait_for_function("() => window.__schoolState().guessTotal === 1", timeout=8000)
+    t.wait(100)
+    t.eq(st()["guessScore"], 1, "せいかい")
+    t.expect_text("#guess-msg", "せいかい")
+    u8_walker_ok(t, "guess-grid", ex, ey)
+    t.click_say("#guess-msg .app-big-btn", expect="It’s the ")
+    t.click("#btn-guess-next")
+    t.eq(st()["guessPick"], None, "つぎの もんだい")
+    t.check_390()
+
+    # マップづくり
+    t.click("#btn-home")
+    t.click("#mode-edit")
+    t.click('#edit-pal .sch-pcard[data-id="pool"]')
+    t.click("#edit-grid .sch-cell", nth=1)          # (1,0) に プール
+    t.click('#edit-pal .sch-pcard[data-id="erase"]')
+    t.click("#edit-grid .sch-cell", nth=0)          # library を けす
+    town = {b["id"]: (b["x"], b["y"]) for b in st()["town"]}
+    t.eq(town.get("pool"), (1, 0), "プールを おく")
+    t.ok("library" not in town, "けす")
+    t.click("#btn-edit-save")
+    t.js("() => AppUI.hideCelebrate()")
+    t.eq(st()["savedCount"], 1, "ほぞん")
+    t.click("#btn-edit-reset")
+    t.ok("library" in {b["id"] for b in st()["town"]}, "はじめに もどす")
+    t.click("#btn-edit-saved")
+    t.expect_text("#saved-grid .sch-s-words", "swimming pool")
+    t.click("#saved-grid .app-big-btn")
+    t.eq(st()["screen"], "edit", "このマップを使う")
+    t.ok("pool" in {b["id"] for b in st()["town"]}, "ほぞんした マップ")
+    t.click("#btn-edit-challenge")
+    t.eq(st()["screen"], "guide", "友だちに出題")
+    t.eq(t.count("#guide-grid .sch-cell .app-card-art"), 8, "マップの 教室")
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u8: 新部品(黒板・使い方)", height=1500)
+def _(t):
+    t.open("apps/g4_u8_school.html")
+    t.eq(t.count("#app-help-overlay"), 0, "旧式モーダルが のこっている")
+    t.click("#btn-help")
+    t.expect_text(".app-help-body", "先生用")
+    t.page.keyboard.press("Escape")
+    t.wait(200)
+    t.click("#mode-guide")
+    u8_walker_ok(t, "guide-grid", 2, 2)
+    # 黒板モード: きりかえても、あるいても キャラクターが マスに かさなる
+    t.click(".app-board-btn")
+    t.eq(t.js("() => document.documentElement.dataset.board"), "on", "黒板モード")
+    t.wait(200)
+    u8_walker_ok(t, "guide-grid", 2, 2)
+    u8_guide_round(t)
+    t.click(".app-board-btn")
+    t.wait(200)
+    t.click("#btn-guide-next")
+    u8_walker_ok(t, "guide-grid", 2, 2)
+    t.check_390()
+    t.expect_no_speech("最後")
+
+
+@scenario("g4_u8: 先生用せってい(教室カードを かえる)", height=1500)
+def _(t):
+    t.open("apps/g4_u8_school.html")
+    st = lambda: t.js("() => window.__schoolState()")  # noqa: E731
+    enc = t.js("""() => AppUI.codec.encode({ v:1, a:'g4_u8_school', l:{
+        buildings:[ ['library'], ['art room', 'arts and crafts room.jpg', '🎨'], ['playground', '', '⚽'] ] } })""")
+    t.open("apps/g4_u8_school.html#cfg=" + enc)
+    t.expect_text(".app-cfg-btn", "使用中")
+    t.click("#mode-edit")
+    t.eq(t.js("() => [...document.querySelectorAll('#edit-pal .sch-pcard')].map(c => c.dataset.id)"),
+         ["library", "art room", "playground", "erase"], "教室カード")
+    # はじめの 地図の 教室(けされた gym など)も 絵と ことばが 出る
+    t.eq(t.count("#edit-grid .sch-cell .app-card-art"), 8, "はじめの 地図")
+    t.expect_text("#edit-grid", "gym")
+    t.click('#edit-pal .sch-pcard[data-id="art room"]')
+    t.click("#edit-grid .sch-cell", nth=7)          # (2,1)
+    t.eq({b["id"]: (b["x"], b["y"]) for b in st()["town"]}.get("art room"), (2, 1), "足した 教室を おく")
+    t.click("#btn-edit-challenge")
+    # 目的地を art room に して 道案内
+    for _i in range(30):
+        if st()["guideSecret"] == "art room":
+            break
+        t.js("() => document.getElementById('btn-guide-next').click()")   # (かくれた ボタン。つぎの 目的地へ)
+    t.eq(st()["guideSecret"], "art room", "目的地")
+    t.click("#btn-guide-eye")
+    t.click_say("#guide-secret-body .app-big-btn", expect="It’s the art room.")
+    t.expect_no_speech("最後")
